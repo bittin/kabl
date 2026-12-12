@@ -295,3 +295,74 @@ fn port_lists_drop_the_cue_by_the_face_rule() {
     let fallback = run.frames(2);
     painted(&fallback, &["IN · Pitch"], &doubled);
 }
+
+/// A group with no authored face and `n` exposed ports.
+fn crowded(n: u64) -> (PatchEditor, CompositeId) {
+    let (mut e, id) = voice(&["In", "Out", "Out"], &["Tone", "Edge"], false);
+    let mut c = e.state().composites[&id].clone();
+    let proto = c.ports.values().next().unwrap().clone();
+    for _ in 0..n {
+        c.ports.insert(c.next_interface, proto.clone());
+        c.next_interface += 1;
+    }
+    composites::set(&mut e, id, c).unwrap();
+    (e, id)
+}
+
+/// Recorded hit rects of the face's own widgets, other than the card body.
+fn face_hits(run: &Run, id: CompositeId) -> Vec<(String, egui::Rect)> {
+    let prefix = format!("composite:{id}:");
+    let body = format!("composite:{id}:body");
+    run.view
+        .hits
+        .iter()
+        .filter(|(k, _)| k.starts_with(&prefix) && **k != body)
+        .map(|(k, r)| (k.clone(), *r))
+        .collect()
+}
+
+#[test]
+fn default_face_with_many_ports_stays_inside_the_card() {
+    let (e, id) = crowded(20);
+    let mut run = Run::new(e);
+    run.frames(3);
+    let card = run.view.hits[&format!("composite:{id}:body")];
+    let hits = face_hits(&run, id);
+    assert!(
+        hits.iter().any(|(k, _)| k.contains(":port:")),
+        "no port drawn: {hits:?}"
+    );
+    for (k, r) in hits {
+        assert!(card.contains_rect(r), "{k} {r:?} outside card {card:?}");
+    }
+}
+
+#[test]
+fn scrolling_the_default_face_reaches_the_last_port() {
+    let (e, id) = crowded(20);
+    let mut run = Run::new(e);
+    run.frames(3);
+    let card = run.view.hits[&format!("composite:{id}:body")];
+    let last = *run.e.state().composites[&id].ports.keys().last().unwrap();
+    let last = format!("composite:{id}:port:{last}");
+    assert!(
+        !run.view.hits.contains_key(&last),
+        "last port visible unscrolled"
+    );
+    let first = *run.e.state().composites[&id].ports.keys().next().unwrap();
+    let at = run.view.hits[&format!("composite:{id}:port:{first}")].center();
+    for _ in 0..40 {
+        run.frame(vec![
+            egui::Event::PointerMoved(at),
+            egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0.0, -200.0),
+                phase: egui::TouchPhase::Move,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ]);
+    }
+    run.frames(2);
+    let r = run.view.hits[&last];
+    assert!(card.contains_rect(r), "{r:?} outside card {card:?}");
+}

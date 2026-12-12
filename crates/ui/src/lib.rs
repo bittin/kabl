@@ -6074,8 +6074,11 @@ fn draw_default_face(
                 if r.clicked() {
                     view.enter_composite(editor.state(), id);
                 }
+                // What the header and frame leave of the card; the scroll area's own minimum
+                // height would otherwise push the list past it.
                 egui::ScrollArea::vertical()
-                    .max_height((rect.height() - 80.0).max(100.0))
+                    .min_scrolled_height(0.0)
+                    .max_height((rect.bottom() - 8.0 - ui.cursor().top()).max(0.0))
                     .show_owned(ui, |ui| {
                         for (&key, e) in &c.ports {
                             let dir = composites::direction(snapshot, &e.target)
@@ -6085,12 +6088,12 @@ fn draw_default_face(
                             if !ui.clip_rect().intersects(r.rect) {
                                 continue;
                             }
-                            view.record(format!("composite:{id}:port:{key}"), r.rect);
+                            // Only the part inside the list is a hit target and a cable dock.
+                            let vis = r.rect.intersect(ui.clip_rect());
+                            view.record(format!("composite:{id}:port:{key}"), vis);
                             match &e.target {
                                 PortRef::Module { id, port } => {
-                                    drawn
-                                        .ports
-                                        .insert((*id, dir, port.clone()), r.rect.center());
+                                    drawn.ports.insert((*id, dir, port.clone()), vis.center());
                                     view.record(
                                         format!(
                                             "{}:{id}.{port}",
@@ -6100,21 +6103,21 @@ fn draw_default_face(
                                                 "in"
                                             }
                                         ),
-                                        r.rect,
+                                        vis,
                                     );
                                 }
                                 PortRef::CableParam { .. } => {}
                                 PortRef::Param { id, param } => {
-                                    view.record(format!("knob:{id}.{param}"), r.rect);
+                                    view.record(format!("knob:{id}.{param}"), vis);
                                     for (&cid, cable) in &snapshot.cables {
                                         if cable.to == e.target {
-                                            drawn.plugs.push((cid, r.rect.center()));
+                                            drawn.plugs.push((cid, vis.center()));
                                         }
                                     }
                                 }
                             }
                             for t in &e.also {
-                                register_face_port(drawn, t, dir, r.rect.center(), snapshot);
+                                register_face_port(drawn, t, dir, vis.center(), snapshot);
                             }
                             if r.clicked() {
                                 if dir == PortDirection::Output {
@@ -6177,6 +6180,16 @@ fn draw_default_face(
                                             view.drawer_open = true;
                                         }
                                     }
+                                }
+                            }
+                            // A control scrolled out of view is not a hit target.
+                            let ckey = format!("composite:{id}:control:{key}");
+                            if let Some(r) = view.frame_hits.get_mut(&ckey) {
+                                let vis = r.intersect(ui.clip_rect());
+                                if vis.is_positive() {
+                                    *r = vis;
+                                } else {
+                                    view.frame_hits.remove(&ckey);
                                 }
                             }
                         }
