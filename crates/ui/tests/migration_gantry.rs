@@ -126,6 +126,49 @@ fn each_part_has_its_row_help_and_face() {
     assert_eq!(kabl_ui::rack::row_of(midi.pos.y), 0, "the MIDI input's row");
 }
 
+/// No two top-level rack objects in a row overlap at their stored places: a part is as wide as
+/// its face, a module as the rack draws it.
+#[test]
+fn the_rack_objects_do_not_overlap() {
+    let now = committed();
+    let owned: BTreeSet<_> = now
+        .composites
+        .values()
+        .flat_map(|c| c.members.iter().copied())
+        .collect();
+    let mut top = now.clone();
+    top.modules.retain(|m, _| !owned.contains(m));
+    let lay = kabl_ui::rack::layout(&top, &kabl_ui::rack::View::default());
+    let mut spans: Vec<(usize, f32, f32, String)> = lay
+        .mods
+        .iter()
+        .map(|m| {
+            let pos = now.modules[&m.id].pos;
+            let kind = now.modules[&m.id].kind.clone();
+            (kabl_ui::rack::row_of(pos.y), pos.x, m.face.width(), kind)
+        })
+        .chain(now.composites.values().map(|c| {
+            let width = c.panel.as_ref().expect("a face").width;
+            (
+                kabl_ui::rack::row_of(c.pos.y),
+                c.pos.x,
+                width,
+                c.name.clone(),
+            )
+        }))
+        .collect();
+    assert_eq!(spans.len(), 13, "13 rack objects");
+    spans.sort_by(|a, b| (a.0, a.1).partial_cmp(&(b.0, b.1)).unwrap());
+    for pair in spans.windows(2) {
+        let [(row, x, width, name), (next_row, next_x, _, next)] = pair else {
+            unreachable!()
+        };
+        if row == next_row {
+            assert!(x + width <= *next_x, "{name} overlaps {next} in row {row}");
+        }
+    }
+}
+
 #[test]
 fn the_committed_log_is_what_the_generator_writes() {
     let text = std::fs::read_to_string(dir().join("log.jsonl")).expect("read log.jsonl");

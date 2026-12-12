@@ -485,12 +485,29 @@ pub(crate) fn gantry_composites(log: &mut PatchLog) {
     }
     // Lay the rack out in rows and give each part its help. Composites take their first leaf's
     // place, which leaves gaps where the parts were; the top-level modules move, which no sound
-    // depends on. Each row is `rack::row_y`, so `rack::row_of` reads it back.
+    // depends on. Each row is `rack::row_y`, so `rack::row_of` reads it back, and each object
+    // starts where the one before it ends (a part is its face's width, a module the rack's), so
+    // the stored places are the drawn ones and no two overlap.
     let mut e = PatchEditor::from_log(log.clone());
+    let owned: BTreeSet<ModuleId> = e
+        .state()
+        .composites
+        .values()
+        .flat_map(|c| c.members.iter().copied())
+        .collect();
+    let mut top = e.state().clone();
+    top.modules.retain(|m, _| !owned.contains(m));
+    let widths: BTreeMap<ModuleId, f32> =
+        kabl_ui::rack::layout(&top, &kabl_ui::rack::View::default())
+            .mods
+            .iter()
+            .map(|m| (m.id, m.face.width()))
+            .collect();
     for (row, names) in ROWS.iter().enumerate() {
-        for (col, name) in names.iter().enumerate() {
+        let mut x = kabl_ui::rack::RACK_X;
+        for name in names.iter() {
             let pos = Vec2 {
-                x: kabl_ui::rack::RACK_X + col as f32,
+                x,
                 y: kabl_ui::rack::row_y(row),
             };
             match ids.get(name) {
@@ -498,6 +515,7 @@ pub(crate) fn gantry_composites(log: &mut PatchLog) {
                     let mut c = e.state().composites[&id].clone();
                     c.pos = pos;
                     c.help = help.into();
+                    x += c.panel.as_ref().expect("a part's face").width;
                     composites::set(&mut e, id, c).expect("move a part");
                 }
                 None => {
@@ -516,6 +534,7 @@ pub(crate) fn gantry_composites(log: &mut PatchLog) {
                         (_, [one]) => *one,
                         _ => panic!("Gantry: {all:?} for {name}"),
                     };
+                    x += widths[&id];
                     e.move_module(id, pos);
                 }
             }
