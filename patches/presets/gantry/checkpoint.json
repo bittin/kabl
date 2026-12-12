@@ -2,7 +2,7 @@
   "composites": {
     "1": {
       "name": "Drums",
-      "help": "Open internals to inspect the real modules and routes. Editing affects this instance only.",
+      "help": "The drum grid and its kick, snare, clap, hats and tom, the hats' filter and the drum mix. Kick level, Top level and Toms level bring parts in from the Parts macros; Kick out keys the Mix's ducking.",
       "definition": {
         "id": "gantry-drums",
         "version": 0
@@ -22,7 +22,7 @@
       ],
       "pos": {
         "x": 24.0,
-        "y": 320.0
+        "y": 380.0
       },
       "ports": {
         "1": {
@@ -136,11 +136,102 @@
           }
         }
       },
-      "next_interface": 13
+      "next_interface": 13,
+      "panel": {
+        "width": 390.0,
+        "placements": {
+          "1": {
+            "kind": "jack",
+            "x": 8.0,
+            "y": 184.0,
+            "width": 84.0,
+            "height": 58.0
+          },
+          "2": {
+            "kind": "jack",
+            "x": 98.0,
+            "y": 184.0,
+            "width": 84.0,
+            "height": 58.0
+          },
+          "3": {
+            "kind": "jack",
+            "x": 188.0,
+            "y": 184.0,
+            "width": 84.0,
+            "height": 58.0
+          },
+          "4": {
+            "kind": "jack",
+            "x": 278.0,
+            "y": 184.0,
+            "width": 84.0,
+            "height": 58.0
+          },
+          "5": {
+            "kind": "jack",
+            "x": 8.0,
+            "y": 248.0,
+            "width": 84.0,
+            "height": 58.0
+          },
+          "6": {
+            "kind": "jack",
+            "x": 98.0,
+            "y": 248.0,
+            "width": 84.0,
+            "height": 58.0
+          },
+          "7": {
+            "kind": "jack",
+            "x": 188.0,
+            "y": 248.0,
+            "width": 84.0,
+            "height": 58.0
+          },
+          "8": {
+            "kind": "jack",
+            "x": 278.0,
+            "y": 248.0,
+            "width": 84.0,
+            "height": 58.0
+          },
+          "9": {
+            "kind": "knob",
+            "x": 13.0,
+            "y": 64.0,
+            "width": 80.0,
+            "height": 110.0
+          },
+          "10": {
+            "kind": "knob",
+            "x": 103.0,
+            "y": 64.0,
+            "width": 80.0,
+            "height": 110.0
+          },
+          "11": {
+            "kind": "knob",
+            "x": 193.0,
+            "y": 64.0,
+            "width": 80.0,
+            "height": 110.0
+          },
+          "12": {
+            "kind": "knob",
+            "x": 283.0,
+            "y": 64.0,
+            "width": 80.0,
+            "height": 110.0
+          }
+        },
+        "light": null,
+        "dark": null
+      }
     },
     "2": {
       "name": "Rumble",
-      "help": "Open internals to inspect the real modules and routes. Editing affects this instance only.",
+      "help": "The off-beat bass between the kicks: its sequencer, oscillator, envelope and low-pass. The Rumble macro raises it and lengthens its notes.",
       "definition": {
         "id": "gantry-rumble",
         "version": 0
@@ -158,7 +249,7 @@
       ],
       "pos": {
         "x": 25.0,
-        "y": 320.0
+        "y": 380.0
       },
       "ports": {
         "1": {
@@ -249,11 +340,67 @@
           }
         }
       },
-      "next_interface": 8
+      "next_interface": 8,
+      "panel": {
+        "width": 390.0,
+        "placements": {
+          "1": {
+            "kind": "jack",
+            "x": 8.0,
+            "y": 248.0,
+            "width": 84.0,
+            "height": 58.0
+          },
+          "2": {
+            "kind": "jack",
+            "x": 98.0,
+            "y": 248.0,
+            "width": 84.0,
+            "height": 58.0
+          },
+          "3": {
+            "kind": "jack",
+            "x": 188.0,
+            "y": 248.0,
+            "width": 84.0,
+            "height": 58.0
+          },
+          "4": {
+            "kind": "jack",
+            "x": 278.0,
+            "y": 248.0,
+            "width": 84.0,
+            "height": 58.0
+          },
+          "5": {
+            "kind": "knob",
+            "x": 13.0,
+            "y": 64.0,
+            "width": 80.0,
+            "height": 110.0
+          },
+          "6": {
+            "kind": "knob",
+            "x": 103.0,
+            "y": 64.0,
+            "width": 80.0,
+            "height": 110.0
+          },
+          "7": {
+            "kind": "knob",
+            "x": 193.0,
+            "y": 64.0,
+            "width": 80.0,
+            "height": 110.0
+          }
+        },
+        "light": null,
+        "dark": null
+      }
     },
     "3": {
       "name": "Stab",
-      "help": "Open internals to inspect the real modules and routes. Editing affects this instance only.",
+      "help": "The acid stab: two detuned saws and a noise layer through a ladder filter with its own envelope, drive and limiter. Acid grows the pluck into the punch; Vary moves the line's direction and the filter.",
       "definition": {
         "id": "gantry-stab",
         "version": 0
@@ -292,7 +439,7 @@
       ],
       "pos": {
         "x": 26.0,
-        "y": 320.0
+        "y": 380.0
       },
       "ports": {
         "1": {
@@ -459,11 +606,81 @@
           }
         }
       },
-      "next_interface": 10
+      "next_interface": 10,
+      "panel": {
+        "width": 390.0,
+        "placements": {
+          "1": {
+            "kind": "jack",
+            "x": 8.0,
+            "y": 184.0,
+            "width": 84.0,
+            "height": 58.0
+          },
+          "2": {
+            "kind": "jack",
+            "x": 98.0,
+            "y": 184.0,
+            "width": 84.0,
+            "height": 58.0
+          },
+          "3": {
+            "kind": "jack",
+            "x": 188.0,
+            "y": 184.0,
+            "width": 84.0,
+            "height": 58.0
+          },
+          "4": {
+            "kind": "jack",
+            "x": 8.0,
+            "y": 248.0,
+            "width": 84.0,
+            "height": 58.0
+          },
+          "5": {
+            "kind": "jack",
+            "x": 98.0,
+            "y": 248.0,
+            "width": 84.0,
+            "height": 58.0
+          },
+          "6": {
+            "kind": "knob",
+            "x": 13.0,
+            "y": 64.0,
+            "width": 80.0,
+            "height": 110.0
+          },
+          "7": {
+            "kind": "knob",
+            "x": 103.0,
+            "y": 64.0,
+            "width": 80.0,
+            "height": 110.0
+          },
+          "8": {
+            "kind": "knob",
+            "x": 193.0,
+            "y": 64.0,
+            "width": 80.0,
+            "height": 110.0
+          },
+          "9": {
+            "kind": "knob",
+            "x": 283.0,
+            "y": 64.0,
+            "width": 80.0,
+            "height": 110.0
+          }
+        },
+        "light": null,
+        "dark": null
+      }
     },
     "4": {
       "name": "Keys",
-      "help": "Open internals to inspect the real modules and routes. Editing affects this instance only.",
+      "help": "The voice you play: the MIDI input's oscillator, envelope, filter and level.",
       "definition": {
         "id": "gantry-keys",
         "version": 0
@@ -478,7 +695,7 @@
       ],
       "pos": {
         "x": 24.0,
-        "y": 620.0
+        "y": 750.0
       },
       "ports": {
         "1": {
@@ -529,11 +746,53 @@
           }
         }
       },
-      "next_interface": 6
+      "next_interface": 6,
+      "panel": {
+        "width": 300.0,
+        "placements": {
+          "1": {
+            "kind": "jack",
+            "x": 8.0,
+            "y": 248.0,
+            "width": 84.0,
+            "height": 58.0
+          },
+          "2": {
+            "kind": "jack",
+            "x": 98.0,
+            "y": 248.0,
+            "width": 84.0,
+            "height": 58.0
+          },
+          "3": {
+            "kind": "jack",
+            "x": 188.0,
+            "y": 248.0,
+            "width": 84.0,
+            "height": 58.0
+          },
+          "4": {
+            "kind": "knob",
+            "x": 13.0,
+            "y": 64.0,
+            "width": 80.0,
+            "height": 110.0
+          },
+          "5": {
+            "kind": "knob",
+            "x": 103.0,
+            "y": 64.0,
+            "width": 80.0,
+            "height": 110.0
+          }
+        },
+        "light": null,
+        "dark": null
+      }
     },
     "5": {
       "name": "Pads",
-      "help": "Open internals to inspect the real modules and routes. Editing affects this instance only.",
+      "help": "The two slow pad lines, a bar per step, with their clock dividers.",
       "definition": {
         "id": "gantry-pads",
         "version": 0
@@ -557,7 +816,7 @@
       ],
       "pos": {
         "x": 25.0,
-        "y": 620.0
+        "y": 750.0
       },
       "ports": {
         "1": {
@@ -657,11 +916,60 @@
           }
         }
       },
-      "next_interface": 7
+      "next_interface": 7,
+      "panel": {
+        "width": 390.0,
+        "placements": {
+          "1": {
+            "kind": "jack",
+            "x": 8.0,
+            "y": 248.0,
+            "width": 84.0,
+            "height": 58.0
+          },
+          "2": {
+            "kind": "jack",
+            "x": 98.0,
+            "y": 248.0,
+            "width": 84.0,
+            "height": 58.0
+          },
+          "3": {
+            "kind": "jack",
+            "x": 188.0,
+            "y": 248.0,
+            "width": 84.0,
+            "height": 58.0
+          },
+          "4": {
+            "kind": "jack",
+            "x": 278.0,
+            "y": 248.0,
+            "width": 84.0,
+            "height": 58.0
+          },
+          "5": {
+            "kind": "knob",
+            "x": 13.0,
+            "y": 64.0,
+            "width": 80.0,
+            "height": 110.0
+          },
+          "6": {
+            "kind": "knob",
+            "x": 103.0,
+            "y": 64.0,
+            "width": 80.0,
+            "height": 110.0
+          }
+        },
+        "light": null,
+        "dark": null
+      }
     },
     "6": {
       "name": "Mix",
-      "help": "Open internals to inspect the real modules and routes. Editing affects this instance only.",
+      "help": "Where the parts meet: the keys and pads sum and drive, the master filter (Climb), the stab and riser, the glue compressor, the ducking from the kick (Pump), the drums and rumble in stereo, and the final limiter.",
       "definition": {
         "id": "gantry-mix",
         "version": 0
@@ -684,7 +992,7 @@
       ],
       "pos": {
         "x": 25.0,
-        "y": 920.0
+        "y": 1120.0
       },
       "ports": {
         "1": {
@@ -880,11 +1188,130 @@
           }
         }
       },
-      "next_interface": 17
+      "next_interface": 17,
+      "panel": {
+        "width": 660.0,
+        "placements": {
+          "1": {
+            "kind": "jack",
+            "x": 8.0,
+            "y": 184.0,
+            "width": 84.0,
+            "height": 58.0
+          },
+          "2": {
+            "kind": "jack",
+            "x": 98.0,
+            "y": 184.0,
+            "width": 84.0,
+            "height": 58.0
+          },
+          "3": {
+            "kind": "jack",
+            "x": 188.0,
+            "y": 184.0,
+            "width": 84.0,
+            "height": 58.0
+          },
+          "4": {
+            "kind": "jack",
+            "x": 278.0,
+            "y": 184.0,
+            "width": 84.0,
+            "height": 58.0
+          },
+          "5": {
+            "kind": "jack",
+            "x": 368.0,
+            "y": 184.0,
+            "width": 84.0,
+            "height": 58.0
+          },
+          "6": {
+            "kind": "jack",
+            "x": 458.0,
+            "y": 184.0,
+            "width": 84.0,
+            "height": 58.0
+          },
+          "7": {
+            "kind": "jack",
+            "x": 548.0,
+            "y": 184.0,
+            "width": 84.0,
+            "height": 58.0
+          },
+          "8": {
+            "kind": "jack",
+            "x": 8.0,
+            "y": 248.0,
+            "width": 84.0,
+            "height": 58.0
+          },
+          "9": {
+            "kind": "jack",
+            "x": 98.0,
+            "y": 248.0,
+            "width": 84.0,
+            "height": 58.0
+          },
+          "10": {
+            "kind": "jack",
+            "x": 188.0,
+            "y": 248.0,
+            "width": 84.0,
+            "height": 58.0
+          },
+          "11": {
+            "kind": "jack",
+            "x": 278.0,
+            "y": 248.0,
+            "width": 84.0,
+            "height": 58.0
+          },
+          "12": {
+            "kind": "jack",
+            "x": 368.0,
+            "y": 248.0,
+            "width": 84.0,
+            "height": 58.0
+          },
+          "13": {
+            "kind": "jack",
+            "x": 458.0,
+            "y": 248.0,
+            "width": 84.0,
+            "height": 58.0
+          },
+          "14": {
+            "kind": "knob",
+            "x": 13.0,
+            "y": 64.0,
+            "width": 80.0,
+            "height": 110.0
+          },
+          "15": {
+            "kind": "knob",
+            "x": 103.0,
+            "y": 64.0,
+            "width": 80.0,
+            "height": 110.0
+          },
+          "16": {
+            "kind": "knob",
+            "x": 193.0,
+            "y": 64.0,
+            "width": 80.0,
+            "height": 110.0
+          }
+        },
+        "light": null,
+        "dark": null
+      }
     },
     "7": {
       "name": "Riser",
-      "help": "Open internals to inspect the real modules and routes. Editing affects this instance only.",
+      "help": "The noise riser into the Mix. Climb brings it in and Pump keeps it out of the duck.",
       "definition": {
         "id": "gantry-riser",
         "version": 0
@@ -896,7 +1323,7 @@
       ],
       "pos": {
         "x": 24.0,
-        "y": 920.0
+        "y": 1120.0
       },
       "ports": {
         "1": {
@@ -919,7 +1346,28 @@
         }
       },
       "controls": {},
-      "next_interface": 3
+      "next_interface": 3,
+      "panel": {
+        "width": 210.0,
+        "placements": {
+          "1": {
+            "kind": "jack",
+            "x": 8.0,
+            "y": 248.0,
+            "width": 84.0,
+            "height": 58.0
+          },
+          "2": {
+            "kind": "jack",
+            "x": 98.0,
+            "y": 248.0,
+            "width": 84.0,
+            "height": 58.0
+          }
+        },
+        "light": null,
+        "dark": null
+      }
     }
   },
   "modules": {
@@ -927,7 +1375,7 @@
       "kind": "macro",
       "pos": {
         "x": 24.0,
-        "y": 20.0
+        "y": 10.0
       },
       "params": {
         "cc.m1": 20.0,
@@ -948,7 +1396,7 @@
       "kind": "cues",
       "pos": {
         "x": 25.0,
-        "y": 20.0
+        "y": 10.0
       },
       "params": {
         "btn.cue.1": 40.0,
@@ -1217,7 +1665,7 @@
       "kind": "clock",
       "pos": {
         "x": 26.0,
-        "y": 20.0
+        "y": 10.0
       },
       "params": {
         "bpm": 132.0,
@@ -2075,7 +2523,7 @@
       "kind": "midi.in",
       "pos": {
         "x": 28.0,
-        "y": 20.0
+        "y": 10.0
       },
       "params": {
         "bend": 2.0,
@@ -2540,7 +2988,7 @@
       "kind": "out",
       "pos": {
         "x": 26.0,
-        "y": 920.0
+        "y": 1120.0
       },
       "params": {
         "level_db": 0.0
@@ -2550,7 +2998,7 @@
       "kind": "macro",
       "pos": {
         "x": 27.0,
-        "y": 20.0
+        "y": 10.0
       },
       "params": {
         "m1": 1.0,

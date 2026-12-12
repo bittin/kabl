@@ -14,6 +14,7 @@
 //! macros, cues, clock, MIDI input and output stay at the top level, where Perform and the cues
 //! address them.
 use super::migrate::fed;
+use kabl_core::panel::{Kind, Panel, Placement};
 use kabl_core::{Definition, Exposure, ModuleId, PatchLog, PatchState, PortRef, Vec2};
 use kabl_ui::{composites, PatchEditor};
 use std::collections::{BTreeMap, BTreeSet};
@@ -395,8 +396,47 @@ fn controls(p: &PatchState, part: &Part) -> Vec<(PortRef, &'static str)> {
     }
 }
 
-/// Rows of the grouped rack (each row is a y; objects pack left to right in this order): the
-/// controls, then the parts that play the song, the voice and pads, and the Mix into the output.
+/// A face for a part: its knobs along the top, its ports as jacks along the bottom edge (one
+/// row, or two when there are more than four), as wide as the wider of the two. `ports` and
+/// `knobs` are the interface keys' counts: ports 1..=ports, then the knobs.
+fn panel(ports: u64, knobs: u64) -> Panel {
+    const PITCH: f32 = 90.0;
+    let element = |kind, x, y, width, height| Placement {
+        kind,
+        x,
+        y,
+        width,
+        height,
+        source: None,
+        label: None,
+        icons: Vec::new(),
+    };
+    let per_row = if ports > 4 { ports.div_ceil(2) } else { ports };
+    let rows = ports.div_ceil(per_row);
+    let cols = per_row.max(knobs) as f32;
+    let mut panel = Panel {
+        width: (((cols * PITCH + 16.0) / 30.0).ceil() * 30.0).max(180.0),
+        ..Panel::default()
+    };
+    for k in 0..knobs {
+        let x = 13.0 + PITCH * k as f32;
+        panel
+            .placements
+            .insert(ports + 1 + k, element(Kind::Knob, x, 64.0, 80.0, 110.0));
+    }
+    for k in 0..ports {
+        let (row, col) = (k / per_row, k % per_row);
+        let y = 248.0 - 64.0 * (rows - 1 - row) as f32;
+        let x = 8.0 + PITCH * col as f32;
+        panel
+            .placements
+            .insert(1 + k, element(Kind::Jack, x, y, 84.0, 58.0));
+    }
+    panel
+}
+
+/// Rows of the grouped rack (objects pack left to right in this order): the controls, then the
+/// parts that play the song, the voice and pads, and the Mix into the output.
 const ROWS: [&[&str]; 4] = [
     &["macro", "cues", "clock", "Parts", "midi.in"],
     &["Drums", "Rumble", "Stab"],
@@ -426,6 +466,8 @@ pub(crate) fn gantry_composites(log: &mut PatchLog) {
                 mapping: None,
             })
             .collect();
+        let ports = ports(&p, part, &outputs);
+        let face = panel(ports.len() as u64, controls.len() as u64);
         let id = composites::encapsulate_with(
             log,
             part.name,
@@ -434,26 +476,28 @@ pub(crate) fn gantry_composites(log: &mut PatchLog) {
                 version: 0,
             },
             part.members.clone(),
-            &ports(&p, part, &outputs),
+            &ports,
             &controls,
-            None,
+            Some(face),
         )
         .unwrap_or_else(|e| panic!("Gantry {}: {e}", part.name));
-        ids.insert(part.name, id);
+        ids.insert(part.name, (id, part.help));
     }
-    // Lay the rack out in rows. Composites take their first leaf's place, which leaves gaps
-    // where the parts were; the top-level modules move, which no sound depends on.
+    // Lay the rack out in rows and give each part its help. Composites take their first leaf's
+    // place, which leaves gaps where the parts were; the top-level modules move, which no sound
+    // depends on. Each row is `rack::row_y`, so `rack::row_of` reads it back.
     let mut e = PatchEditor::from_log(log.clone());
     for (row, names) in ROWS.iter().enumerate() {
         for (col, name) in names.iter().enumerate() {
             let pos = Vec2 {
-                x: 24.0 + col as f32,
-                y: 20.0 + 300.0 * row as f32,
+                x: kabl_ui::rack::RACK_X + col as f32,
+                y: kabl_ui::rack::row_y(row),
             };
             match ids.get(name) {
-                Some(&id) => {
+                Some(&(id, help)) => {
                     let mut c = e.state().composites[&id].clone();
                     c.pos = pos;
+                    c.help = help.into();
                     composites::set(&mut e, id, c).expect("move a part");
                 }
                 None => {

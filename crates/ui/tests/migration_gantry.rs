@@ -80,6 +80,52 @@ fn replays_the_flat_build_with_only_composites_added() {
     assert!(now.composites.values().all(|c| c.parent.is_none()));
 }
 
+/// Each part sits in the rack row its generator names, carries its own help and an authored face
+/// that fits the card, with a jack for every port and a knob for every control.
+#[test]
+fn each_part_has_its_row_help_and_face() {
+    let now = committed();
+    let rows = [
+        ("Drums", 1),
+        ("Rumble", 1),
+        ("Stab", 1),
+        ("Keys", 2),
+        ("Pads", 2),
+        ("Riser", 3),
+        ("Mix", 3),
+    ];
+    for (name, row) in rows {
+        let c = now
+            .composites
+            .values()
+            .find(|c| c.name == name)
+            .unwrap_or_else(|| panic!("no {name}"));
+        assert_eq!(kabl_ui::rack::row_of(c.pos.y), row, "{name}'s row");
+        assert!(
+            !c.help.starts_with("Open internals"),
+            "{name} has the generic help"
+        );
+        let face = c
+            .panel
+            .as_deref()
+            .unwrap_or_else(|| panic!("{name}: no face"));
+        face.validate(c)
+            .unwrap_or_else(|e| panic!("{name}'s face: {e}"));
+        let placed: BTreeSet<&u64> = face.placements.keys().collect();
+        let exposed: BTreeSet<&u64> = c.ports.keys().chain(c.controls.keys()).collect();
+        assert_eq!(
+            placed, exposed,
+            "{name}'s face shows every port and control"
+        );
+    }
+    let drums = now.composites.values().find(|c| c.name == "Drums").unwrap();
+    assert!(drums.help.starts_with("The drum grid and its kick"));
+    let out = now.modules.values().find(|m| m.kind == "out").unwrap();
+    assert_eq!(kabl_ui::rack::row_of(out.pos.y), 3, "the output's row");
+    let midi = now.modules.values().find(|m| m.kind == "midi.in").unwrap();
+    assert_eq!(kabl_ui::rack::row_of(midi.pos.y), 0, "the MIDI input's row");
+}
+
 #[test]
 fn the_committed_log_is_what_the_generator_writes() {
     let text = std::fs::read_to_string(dir().join("log.jsonl")).expect("read log.jsonl");

@@ -247,6 +247,10 @@ mix has three level routes), so `composite_gen/gantry.rs` makes each part its ow
 drum grid, each line's sequencer, the MIDI input's voice) alone reaches, plus the modules that
 only feed it; where parts meet is the Mix; the noise riser, which only feeds the Mix, is its own
 part. The macros, cues, clock, MIDI input and output stay at the top level and move into rows.
+Rows (`rack::row_y`): the macros, cues, clock and MIDI input; Drums, Rumble, Stab; Keys, Pads;
+Riser, Mix and the output. Each part carries its own help text and an authored face: its knobs
+along the top, its ports as jacks along the bottom edge (two rows past four ports), the card as
+wide as the wider of the two.
 Every cable crossing a part's edge lands on a port; no route into a cable parameter crosses.
 
 | part | modules |
@@ -259,8 +263,8 @@ Every cable crossing a part's edge lands on a port; no route into a cable parame
 | Mix | 37, 38, 41-46, 57-59, 61, 63 |
 | Riser | 39 noise, 40 vca |
 
-Proofs: `crates/ui/tests/migration_gantry.rs` (structure, generator bytes, the cued song after
-a JSON recall equals the flat build's, sample for sample); `write` twice, `diff -r` empty;
+Proofs: `crates/ui/tests/migration_gantry.rs` (structure, rows, help and faces, generator
+bytes, the cued song after a JSON recall equals the flat build's, sample for sample); `write` twice, `diff -r` empty;
 `render_hash -- 20` `6ade7cdf6a385fd1` before and after; Lichen, Laundromat and Balcony
 written again are byte-identical.
 
