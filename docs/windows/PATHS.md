@@ -40,6 +40,16 @@ Builds before this kept both folders in `%APPDATA%\kabl`. The first `user_dir()`
 
 In a plugin DLL, `current_exe()` is the host's binary (the DAW), not kabl, so factory content next to the executable is never found there. Until the installer (W9) decides the layout (a fixed install directory, or the DLL's own path), only the `KABL_FACTORY_DIR` and `KABL_FACTORY_COMPOSITES_DIR` overrides find factory content in a plugin.
 
+## Microsoft Store app
+
+The Store app (MSIX) uses the same library and config folder as the installed app and the plugins,
+`<Documents>\kabl`, which MSIX does not virtualize; nothing in `%APPDATA%` is used. Its logs are
+in `%LOCALAPPDATA%\kabl\logs` as the table says, but MSIX gives the package a private copy of that
+folder, deleted on uninstall (`packaging/windows/README.md`, "Microsoft Store (MSIX)"). Its factory
+content is in the package folder, `<exe dir>\share\kabl\...`, as in the table.
+`crates/ui/tests/store_msix.rs` fails if the manifest declares a virtualization exception or if
+the library or config move under AppData.
+
 ## Empty overrides
 
 An empty `KABL_USER_DIR`, `KABL_FACTORY_DIR` or `KABL_FACTORY_COMPOSITES_DIR` counts as unset. Before, it was used as an empty path.
