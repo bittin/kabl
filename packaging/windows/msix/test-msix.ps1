@@ -102,7 +102,7 @@ $listing
 if ($found) { Fail "user data outside Documents\kabl, in $($found -join ', ')" }
 Pass "no user data in AppData or the package's private copy of it"
 if (-not $start) { Fail "no 'start kabl-ui' line in the log ($($logs -join ' or ')) within 120 s" }
-Pass "log at $log: $($start.Line)"
+Pass "log at ${log}: $($start.Line)"
 if (-not $factory) { Fail "no 'factory sounds:' line in the log within 120 s" }
 if ($factory.Line -notlike "*factory sounds: *$patches*") {
     Fail "factory sounds not found at $patches`: $($factory.Line)"
