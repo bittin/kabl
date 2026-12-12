@@ -450,3 +450,49 @@ art = "C:\\Users\\Ana\\OneDrive\\Documents\\kabl"
 "#
     );
 }
+
+/// A DAW loading kabl.clap and kabl.vst3 runs two migrations in one process at once.
+#[test]
+fn concurrent_migrations_in_one_process_copy_every_file_whole() {
+    for round in 0..4 {
+        let d = tempfile::tempdir().unwrap();
+        let (old, new) = (d.path().join("old"), d.path().join("new"));
+        for i in 0..100 {
+            let body = format!("{round}-{i};").repeat(8 * 1024 + i);
+            write(&old.join(format!("sounds/{i}.kabl")), &body);
+        }
+        std::thread::scope(|s| {
+            let runs: Vec<_> = (0..2).map(|_| s.spawn(|| migrate(&old, &new))).collect();
+            for r in runs {
+                r.join().unwrap().unwrap();
+            }
+        });
+        let mut copied = tree(&new);
+        copied.retain(|(p, _)| p != Path::new(MIGRATED));
+        assert_eq!(copied, tree(&old), "round {round}");
+        assert!(new.join(MIGRATED).exists());
+    }
+}
+
+/// Links are not followed: the run is an error, so the marker waits until the user fixes it.
+#[cfg(unix)]
+#[test]
+fn a_link_in_the_old_folder_is_an_error_and_writes_no_marker() {
+    let d = tempfile::tempdir().unwrap();
+    let (old, new) = (d.path().join("old"), d.path().join("new"));
+    write(&old.join("sounds/a.kabl"), "a");
+    write(&d.path().join("elsewhere/b.kabl"), "b");
+    std::os::unix::fs::symlink(d.path().join("elsewhere/b.kabl"), old.join("sounds/b.kabl"))
+        .unwrap();
+    std::os::unix::fs::symlink(d.path().join("elsewhere"), old.join("linked")).unwrap();
+    assert!(migrate(&old, &new).is_err());
+    assert!(!new.join(MIGRATED).exists());
+    assert_eq!(
+        std::fs::read_to_string(new.join("sounds/a.kabl")).unwrap(),
+        "a"
+    );
+    std::fs::remove_file(old.join("sounds/b.kabl")).unwrap();
+    std::fs::remove_file(old.join("linked")).unwrap();
+    migrate(&old, &new).unwrap();
+    assert!(new.join(MIGRATED).exists());
+}

@@ -13,6 +13,7 @@ use std::ffi::OsString;
 use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Once, OnceLock};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -203,10 +204,12 @@ pub fn appdata_migration_in(
 }
 
 /// Copies the tree `old` into `new` once. Never changes `old` or overwrites a file in `new`;
-/// each file is written under a temporary name and then linked or renamed into place, so two
-/// processes may run it at once. When every file is copied, `MIGRATED` is written: later calls
-/// do nothing, so a file deleted from `new` is not copied again. A missing `old` does nothing.
-/// On an error the rest is still copied, the first error is returned and no marker is written.
+/// each file is written under a name unique to the call and then linked or moved into place
+/// without replacing anything, so several calls (threads or processes) may run at once. When
+/// every file is copied, `MIGRATED` is written: later calls do nothing, so a file deleted from
+/// `new` is not copied again. A missing `old` does nothing. An entry that is neither a file nor
+/// a directory (a symlink or junction) is not followed: it is an error. On an error the rest is
+/// still copied, the first error is returned and no marker is written.
 pub fn migrate(old: &Path, new: &Path) -> io::Result<()> {
     let marker = new.join(MIGRATED);
     if marker.exists() || !old.is_dir() {
@@ -247,7 +250,13 @@ fn copy_tree(from: &Path, to: &Path, roots: (&Path, &Path), fail: Fail) {
         let r = entry.file_type().and_then(|kind| {
             if kind.is_dir() {
                 copy_tree(&src, &dst, roots, fail);
-            } else if kind.is_file() && !dst.exists() {
+            } else if !kind.is_file() {
+                // Following links could leave the tree or loop; the user resolves these by hand.
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "not a file or directory (a link?), not copied",
+                ));
+            } else if !dst.exists() {
                 let top = from == roots.0 && REBASED.iter().any(|f| *f == entry.file_name());
                 copy_file(&src, &dst, top.then_some(roots))?;
             }
@@ -267,14 +276,63 @@ fn copy_file(src: &Path, dst: &Path, roots: Option<(&Path, &Path)>) -> io::Resul
             bytes = rebase(text, old, new).into_bytes();
         }
     }
+    // The pid and the counter make the name unique per call: a DAW may load kabl.clap and
+    // kabl.vst3 into one process, each migrating at once.
+    static CALLS: AtomicU64 = AtomicU64::new(0);
+    let n = CALLS.fetch_add(1, Ordering::Relaxed);
     let name = dst.file_name().unwrap_or_default().to_string_lossy();
-    let tmp = dst.with_file_name(format!(".{name}.{}.tmp", std::process::id()));
-    std::fs::write(&tmp, bytes)?;
-    // A hard link never replaces `dst`; a rename (where links are not supported) does.
-    match std::fs::hard_link(&tmp, dst) {
-        Err(_) if !dst.exists() => std::fs::rename(&tmp, dst),
-        _ => std::fs::remove_file(&tmp),
+    let tmp = dst.with_file_name(format!(".{name}.{}-{n}.tmp", std::process::id()));
+    let r = std::fs::write(&tmp, bytes).and_then(|()| publish(&tmp, dst));
+    let _ = std::fs::remove_file(&tmp);
+    r
+}
+
+/// Gives the complete file `tmp` the name `dst` unless `dst` exists, which is then kept.
+fn publish(tmp: &Path, dst: &Path) -> io::Result<()> {
+    match std::fs::hard_link(tmp, dst) {
+        Err(e) if e.kind() != io::ErrorKind::AlreadyExists && !dst.exists() => move_new(tmp, dst),
+        _ => Ok(()),
     }
+}
+
+/// Moves `tmp` to `dst` where hard links are not supported (FAT or exFAT Documents), failing
+/// rather than replacing: `std::fs::rename` replaces an existing `dst` on Windows.
+#[cfg(windows)]
+fn move_new(tmp: &Path, dst: &Path) -> io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn MoveFileExW(from: *const u16, to: *const u16, flags: u32) -> i32;
+    }
+    let wide = |p: &Path| -> Vec<u16> { p.as_os_str().encode_wide().chain([0]).collect() };
+    let (from, to) = (wide(tmp), wide(dst));
+    // SAFETY: both are NUL-terminated UTF-16 strings that outlive the call. Flags 0: no
+    // MOVEFILE_REPLACE_EXISTING, so an existing `dst` fails the call and is left as it is.
+    if unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), 0) } != 0 {
+        return Ok(());
+    }
+    let e = io::Error::last_os_error();
+    if e.kind() == io::ErrorKind::AlreadyExists {
+        return Ok(());
+    }
+    Err(e)
+}
+
+/// Without hard links on Unix: `dst` is created only if absent, then filled.
+#[cfg(not(windows))]
+fn move_new(tmp: &Path, dst: &Path) -> io::Result<()> {
+    let mut from = std::fs::File::open(tmp)?;
+    let mut out = match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(dst)
+    {
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => return Ok(()),
+        r => r?,
+    };
+    io::copy(&mut from, &mut out).map(drop).inspect_err(|_| {
+        let _ = std::fs::remove_file(dst);
+    })
 }
 
 /// `text` with every path under `old` moved under `new`, spelled plain or with doubled
