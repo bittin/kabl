@@ -42,12 +42,13 @@ In a plugin DLL, `current_exe()` is the host's binary (the DAW), not kabl, so fa
 
 ## Microsoft Store app
 
-The Store app (MSIX) uses the same folders as the installed app and the plugins: its manifest
-excludes `%APPDATA%\kabl` and `%LOCALAPPDATA%\kabl` from MSIX file virtualization, so new files
-there are not moved to the package's private copy (`packaging/windows/README.md`, "Microsoft Store
-(MSIX)"). Its factory content is in the package folder, `<exe dir>\share\kabl\...`, as in the
-table. `crates/ui/tests/store_msix.rs` fails if the Windows folders that `paths.rs` resolves change
-without the manifest.
+The Store app (MSIX) uses the same library and config folder as the installed app and the plugins,
+`<Documents>\kabl`, which MSIX does not virtualize; nothing in `%APPDATA%` is used. Its logs are
+in `%LOCALAPPDATA%\kabl\logs` as the table says, but MSIX gives the package a private copy of that
+folder, deleted on uninstall (`packaging/windows/README.md`, "Microsoft Store (MSIX)"). Its factory
+content is in the package folder, `<exe dir>\share\kabl\...`, as in the table.
+`crates/ui/tests/store_msix.rs` fails if the manifest declares a virtualization exception or if
+the library or config move under AppData.
 
 ## Empty overrides
 

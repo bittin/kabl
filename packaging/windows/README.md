@@ -77,7 +77,7 @@ outside the Store needs a signature trusted by the machine.
 Identity, from Partner Center, fixed: name `stcksmsh.Kabl`, publisher
 `CN=055D339A-E7FC-4D9E-A433-6DE91082B0F0` (display name `stcksmsh`), package family name
 `stcksmsh.Kabl_7heyjfhdwbq50`, Store name `Kabl`. x64, Windows 10 1903 (10.0.18362) or later.
-Capabilities: `runFullTrust`, `unvirtualizedResources` and `microphone` (audio input).
+Capabilities: `runFullTrust` and `microphone` (audio input).
 `crates/ui/tests/store_msix.rs` checks the manifest.
 
 The logos in `msix/Assets/` are the 256 px Linux icon scaled down, transparency kept
@@ -90,60 +90,37 @@ for a in Square44x44Logo:44 Square150x150Logo:150 StoreLogo:50; do
 done
 ```
 
-### AppData is shared with the plugins
+### User data is in Documents, shared with the plugins
 
-kabl keeps your sounds, `library.json`, settings and themes in `%APPDATA%\kabl` and its logs
-in `%LOCALAPPDATA%\kabl\logs` (`docs/windows/PATHS.md`). The plugins run inside the DAW, which
-is not packaged, and use the same folders. By default a packaged app on Windows 10 1903 and later
-writes every new file and folder under AppData to a private copy that only the app sees and that
-is deleted on uninstall; changes to files that already exist go to the real ones
-(https://learn.microsoft.com/windows/msix/desktop/flexible-virtualization). A sound saved in the
-Store app would then be missing in the plugins, and an uninstall would delete it.
+kabl keeps your sounds, `library.json`, settings and themes in `<Documents>\kabl` and its logs in
+`%LOCALAPPDATA%\kabl\logs` (`docs/windows/PATHS.md`). The plugins run inside the DAW, which is not
+packaged, and use the same folders. A packaged app on Windows 10 1903 and later writes every new
+file and folder under AppData to a private copy that only the app sees and that is deleted on
+uninstall (https://learn.microsoft.com/windows/msix/desktop/flexible-virtualization). That is why
+the library is not in AppData: Documents is not virtualized, so a sound saved in the Store app
+shows up in the plugins, and an uninstall leaves it. The manifest declares no virtualization
+exception and no `unvirtualizedResources` capability. `store_msix.rs` fails if one comes back, and
+if `paths.rs` moves the library or config under AppData.
 
-So the manifest turns that off for kabl's two folders: `virtualization:ExcludedDirectories`
-lists `$(KnownFolder:RoamingAppData)\kabl` and `$(KnownFolder:LocalAppData)\kabl` (Windows 11
-and later), and `desktop6:FileSystemWriteVirtualization` is `disabled` for older Windows 10,
-where it covers all of AppData. Both need the restricted capability `unvirtualizedResources`
-(https://learn.microsoft.com/windows/apps/package-and-deploy/app-capability-declarations).
-`store_msix.rs` fails if the folders in `paths.rs` change without the manifest.
-
-Microsoft describes `unvirtualizedResources` as meant for certain desktop games, and every
-restricted capability needs a written reason at submission. Text for Partner Center:
-
-> kabl's standalone app shares its user library (saved sounds, favorites, settings, logs) with
-> the kabl VST3 and CLAP plugins, which are installed separately and run inside DAW processes
-> outside the package. Both use %APPDATA%\kabl and %LOCALAPPDATA%\kabl, so the app excludes
-> only those two folders from file system virtualization, and the user keeps their sounds when
-> the app is uninstalled.
-
-If the Store refuses it: remove the capability and both `FileSystemWriteVirtualization`
-declarations and update `store_msix.rs`. The Store app then keeps its own private library, not
-shared with the plugins and removed on uninstall, so these lines become false and must change:
-
-- `msix/stage.sh`, the README text: "The app and the plugins share your sounds, favorites and
-  settings." and "Uninstalling the app leaves your sounds and logs in place." (the app still
-  sees the "Your sounds" and "Logs" paths there, but the files are in its private copy);
-- `CHANGELOG.md`, the MSIX entry: "shared with the VST3 and CLAP plugins and kept on
-  uninstall";
-- `docs/windows/PATHS.md`, "Microsoft Store app";
-- this section and "CI check" below; `msix/test-msix.ps1` fails by design, so it goes or
-  checks the opposite.
+The logs are virtualized: the Store app's `kabl.log` is in
+`%LOCALAPPDATA%\Packages\stcksmsh.Kabl_7heyjfhdwbq50\LocalCache\Local\kabl\logs`, which the app
+sees as `%LOCALAPPDATA%\kabl\logs`, and goes away on uninstall. Nothing else reads them.
 
 ### CI check
 
 `windows-installer` builds the Store `kabl-ui.exe` after the installer checks, stages and packs
-the package, uploads it as `kabl-windows-msix`, and runs `msix/test-msix.ps1`, which needs
-Windows 11 (build 22000 or later) and fails on older Windows: developer mode on, the real
-`%APPDATA%\kabl` and `%LOCALAPPDATA%\kabl` deleted (an existing file would be written in place
-anyway), the staged folder registered (`Add-AppxPackage -Register`) and started through its app
-id on Mesa's OpenGL (explorer starts it, so the script's environment does not reach it and Mesa
-uses its default driver). Within 120 s the real `kabl.log` must show `start kabl-ui` and the
-package's factory sounds (`share\kabl\patches` in the staged folder), and the real
-`library.json` (written at the first launch) must exist. The app must still be running 5 s
-later; then it is stopped, and only then are the package's private copies under
-`%LOCALAPPDATA%\Packages\stcksmsh.Kabl_7heyjfhdwbq50\LocalCache` looked for: there must be
-none. Then the package is removed.
+the package, uploads it as `kabl-windows-msix`, and runs `msix/test-msix.ps1`: developer mode on,
+`<Documents>\kabl`, the real `%APPDATA%\kabl` and `%LOCALAPPDATA%\kabl` deleted (an existing file
+would be written in place anyway), the staged folder registered (`Add-AppxPackage -Register`) and
+started through its app id on Mesa's OpenGL (explorer starts it, so the script's environment does
+not reach it and Mesa uses its default driver). Within 120 s `kabl.log` must show `start kabl-ui`
+and the package's factory sounds (`share\kabl\patches` in the staged folder), and
+`<Documents>\kabl\library.json` (written at the first launch) must exist. The log is looked for in
+the real `%LOCALAPPDATA%\kabl\logs` and in the package's private copy, because it is virtualized;
+that it lands there is not a failure. The app must still be running 5 s later; then it is stopped,
+and only then it is checked that nothing of the user's data is in the private
+`LocalCache\Roaming\kabl`, in the private `LocalCache\Local\kabl` outside `logs`, or in the real
+`%APPDATA%\kabl`. Then the package is removed.
 
 Not covered by CI: Store certification and the capability's approval, signing, an install from
-the Store or from the signed `.msix`, and the Windows 10 behaviour before Windows 11 (the check
-runs on Windows 11 only and tests `ExcludedDirectories`, not the `desktop6` form).
+the Store or from the signed `.msix`, and the Windows 10 behaviour.

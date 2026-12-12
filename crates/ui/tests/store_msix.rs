@@ -1,7 +1,8 @@
 //! The Microsoft Store package's manifest (`packaging/windows/msix/AppxManifest.xml.in`): the
-//! Partner Center identity, the app entry, the capabilities, the logos, and the AppData folders
-//! kept out of MSIX file virtualization, which must be the ones `paths.rs` resolves on Windows so
-//! the Store app and the plugins share one library.
+//! Partner Center identity, the app entry, the capabilities, the logos, and that user data is not
+//! under AppData: MSIX virtualizes new files there, so the Store app and the plugins would not
+//! share a library. The manifest declares no virtualization exception; `paths.rs` keeps the
+//! library and config in `<Documents>\kabl`, which MSIX leaves alone.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ffi::OsString;
@@ -111,14 +112,6 @@ fn namespaces_are_the_documented_ones() {
             "rescap",
             "http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities",
         ),
-        (
-            "desktop6",
-            "http://schemas.microsoft.com/appx/manifest/desktop/windows10/6",
-        ),
-        (
-            "virtualization",
-            "http://schemas.microsoft.com/appx/manifest/virtualization/windows10",
-        ),
     ];
     for (prefix, uri) in prefixes {
         assert_eq!(p.attr(&format!("xmlns:{prefix}")), uri, "xmlns:{prefix}");
@@ -149,7 +142,7 @@ fn identity_is_the_partner_center_reservation() {
     );
     let family = p.one(&["Dependencies", "TargetDeviceFamily"]);
     assert_eq!(family.attr("Name"), "Windows.Desktop");
-    // 1903: the first release with desktop6:FileSystemWriteVirtualization.
+    // Windows 10 1903.
     assert_eq!(family.attr("MinVersion"), "10.0.18362.0");
     assert_eq!(p.one(&["Resources", "Resource"]).attr("Language"), "en-us");
 }
@@ -175,10 +168,8 @@ fn the_app_is_kabl_ui_with_full_trust_and_the_microphone() {
         .iter()
         .map(|c| c.attr("Name"))
         .collect();
-    assert_eq!(
-        rescap,
-        BTreeSet::from(["runFullTrust", "unvirtualizedResources"])
-    );
+    // No unvirtualizedResources: the Store restricts it and user data is not under AppData.
+    assert_eq!(rescap, BTreeSet::from(["runFullTrust"]));
     // kabl-ui records audio input (crates/standalone/src/input.rs).
     assert_eq!(
         p.one(&["Capabilities", "DeviceCapability"]).attr("Name"),
@@ -186,9 +177,10 @@ fn the_app_is_kabl_ui_with_full_trust_and_the_microphone() {
     );
 }
 
-/// The fake Windows environment and what each known folder stands for in it.
+/// The fake Windows environment.
 const ROAMING: &str = r"C:\Users\u\AppData\Roaming";
 const LOCAL: &str = r"C:\Users\u\AppData\Local";
+const DOCUMENTS: &str = r"D:\OneDrive\Documents";
 
 fn windows_env(key: &str) -> Option<OsString> {
     match key {
@@ -198,54 +190,36 @@ fn windows_env(key: &str) -> Option<OsString> {
     }
 }
 
-/// `$(KnownFolder:X)\a\b` in the fake environment.
-fn resolve(excluded: &str) -> PathBuf {
-    let (folder, rest) = excluded.split_once(')').unwrap();
-    let base = match folder {
-        "$(KnownFolder:RoamingAppData" => ROAMING,
-        "$(KnownFolder:LocalAppData" => LOCAL,
-        _ => panic!("unexpected folder {excluded}"),
-    };
-    rest.split('\\')
-        .filter(|s| !s.is_empty())
-        .fold(PathBuf::from(base), |p, s| p.join(s))
+#[test]
+fn no_virtualization_exceptions_and_no_appdata_exclusions() {
+    let text = template();
+    for word in [
+        "unvirtualizedResources",
+        "virtualization",
+        "FileSystemWriteVirtualization",
+        "ExcludedDirector",
+        "KnownFolder",
+        "desktop6",
+    ] {
+        assert!(!text.contains(word), "the manifest mentions {word}");
+    }
 }
 
 #[test]
-fn appdata_folders_are_unvirtualized_and_are_kabls() {
-    let p = package();
+fn library_and_config_are_in_documents_not_appdata() {
+    let docs = Path::new(DOCUMENTS);
+    let expected = docs.join("kabl");
     assert_eq!(
-        p.one(&["Properties", "desktop6:FileSystemWriteVirtualization"])
-            .text,
-        "disabled"
+        user_dir_in(Os::Windows, &windows_env, Some(docs)),
+        Ok(expected.clone())
     );
-    let excluded: Vec<&str> = p
-        .all(&[
-            "Properties",
-            "virtualization:FileSystemWriteVirtualization",
-            "virtualization:ExcludedDirectories",
-            "virtualization:ExcludedDirectory",
-        ])
-        .iter()
-        .map(|e| e.text.as_str())
-        .collect();
     assert_eq!(
-        excluded,
-        [
-            r"$(KnownFolder:RoamingAppData)\kabl",
-            r"$(KnownFolder:LocalAppData)\kabl",
-        ]
+        config_dir_in(Os::Windows, &windows_env, Some(docs)),
+        Ok(expected)
     );
-    let (roaming, local) = (resolve(excluded[0]), resolve(excluded[1]));
-    assert_eq!(user_dir_in(Os::Windows, &windows_env), Ok(roaming.clone()));
-    assert_eq!(config_dir_in(Os::Windows, &windows_env), Ok(roaming));
+    // Only the logs stay under AppData, where the package's private copy is harmless.
     let log = log_dir_in(Os::Windows, &windows_env).unwrap();
-    assert!(
-        log.starts_with(&local),
-        "{} is outside {}",
-        log.display(),
-        local.display()
-    );
+    assert!(log.starts_with(LOCAL), "{}", log.display());
 }
 
 fn png_size(path: &Path) -> (u32, u32) {
