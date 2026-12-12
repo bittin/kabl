@@ -282,29 +282,72 @@ fn copy_file(src: &Path, dst: &Path, roots: Option<(&Path, &Path)>) -> io::Resul
     let n = CALLS.fetch_add(1, Ordering::Relaxed);
     let name = dst.file_name().unwrap_or_default().to_string_lossy();
     let tmp = dst.with_file_name(format!(".{name}.{}-{n}.tmp", std::process::id()));
-    let r = std::fs::write(&tmp, bytes).and_then(|()| publish(&tmp, dst));
-    let _ = std::fs::remove_file(&tmp);
-    r
-}
-
-/// Gives the complete file `tmp` the name `dst` unless `dst` exists, which is then kept.
-fn publish(tmp: &Path, dst: &Path) -> io::Result<()> {
-    match std::fs::hard_link(tmp, dst) {
-        Err(e) if e.kind() != io::ErrorKind::AlreadyExists && !dst.exists() => move_new(tmp, dst),
-        _ => Ok(()),
+    match std::fs::write(&tmp, bytes) {
+        Ok(()) => publish(&tmp, dst),
+        Err(e) => {
+            let _ = std::fs::remove_file(&tmp);
+            Err(e)
+        }
     }
 }
 
+/// Gives the complete file `tmp` the name `dst` unless `dst` exists, which is then kept; `tmp`
+/// is removed either way. Public for the tests only.
+#[doc(hidden)]
+pub fn publish(tmp: &Path, dst: &Path) -> io::Result<()> {
+    let r = match std::fs::hard_link(tmp, dst) {
+        Err(e) if e.kind() != io::ErrorKind::AlreadyExists => move_new(tmp, dst),
+        _ => Ok(()),
+    };
+    let _ = std::fs::remove_file(tmp);
+    r
+}
+
+/// `path` as a NUL-terminated wide string in the `\\?\` form, which lifts the 260-character
+/// limit of the Win32 file functions std does not wrap: `C:\a` becomes `\\?\C:\a` and
+/// `\\server\share` becomes `\\?\UNC\server\share`. Verbatim paths are not normalised, so `/`
+/// becomes `\`. Relative and already verbatim or device paths are kept. Public for the tests.
+#[doc(hidden)]
+pub fn verbatim_wide(path: &[u16]) -> Vec<u16> {
+    let is = |c: u16, b: u8| c == u16::from(b);
+    let sep = |c: u16| is(c, b'/') || is(c, b'\\');
+    let (prefix, rest) = match path {
+        [a, b, c, ..] if sep(*a) && sep(*b) && (is(*c, b'?') || is(*c, b'.')) => ("", path),
+        [a, b, rest @ ..] if sep(*a) && sep(*b) => (r"\\?\UNC\", rest),
+        [d, c, s, ..]
+            if u8::try_from(*d).is_ok_and(|d| d.is_ascii_alphabetic())
+                && is(*c, b':')
+                && sep(*s) =>
+        {
+            (r"\\?\", path)
+        }
+        _ => ("", path),
+    };
+    let mut out: Vec<u16> = prefix.encode_utf16().collect();
+    if prefix.is_empty() {
+        out.extend_from_slice(rest);
+    } else {
+        out.extend(
+            rest.iter()
+                .map(|&c| if sep(c) { u16::from(b'\\') } else { c }),
+        );
+    }
+    out.push(0);
+    out
+}
+
 /// Moves `tmp` to `dst` where hard links are not supported (FAT or exFAT Documents), failing
-/// rather than replacing: `std::fs::rename` replaces an existing `dst` on Windows.
+/// rather than replacing: `std::fs::rename` replaces an existing `dst` on Windows. Public for
+/// the tests only.
 #[cfg(windows)]
-fn move_new(tmp: &Path, dst: &Path) -> io::Result<()> {
+#[doc(hidden)]
+pub fn move_new(tmp: &Path, dst: &Path) -> io::Result<()> {
     use std::os::windows::ffi::OsStrExt;
     #[link(name = "kernel32")]
     extern "system" {
         fn MoveFileExW(from: *const u16, to: *const u16, flags: u32) -> i32;
     }
-    let wide = |p: &Path| -> Vec<u16> { p.as_os_str().encode_wide().chain([0]).collect() };
+    let wide = |p: &Path| verbatim_wide(&p.as_os_str().encode_wide().collect::<Vec<_>>());
     let (from, to) = (wide(tmp), wide(dst));
     // SAFETY: both are NUL-terminated UTF-16 strings that outlive the call. Flags 0: no
     // MOVEFILE_REPLACE_EXISTING, so an existing `dst` fails the call and is left as it is.
@@ -318,9 +361,12 @@ fn move_new(tmp: &Path, dst: &Path) -> io::Result<()> {
     Err(e)
 }
 
-/// Without hard links on Unix: `dst` is created only if absent, then filled.
+/// Without hard links on Unix: `dst` is created only if absent, then filled. Not atomic (another
+/// call may see `dst` half written), which is acceptable because the migration only runs on
+/// Windows; this exists for `migrate` on other hosts and the tests. Public for the tests only.
 #[cfg(not(windows))]
-fn move_new(tmp: &Path, dst: &Path) -> io::Result<()> {
+#[doc(hidden)]
+pub fn move_new(tmp: &Path, dst: &Path) -> io::Result<()> {
     let mut from = std::fs::File::open(tmp)?;
     let mut out = match std::fs::OpenOptions::new()
         .write(true)

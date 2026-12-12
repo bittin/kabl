@@ -6,8 +6,8 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use kabl_ui::library::paths::{
-    appdata_migration_in, config_dir_in, factory_candidates_in, log_dir_in, migrate, or_temp,
-    rebase, user_dir_in, Os, PathsError, MIGRATED,
+    appdata_migration_in, config_dir_in, factory_candidates_in, log_dir_in, migrate, move_new,
+    or_temp, publish, rebase, user_dir_in, verbatim_wide, Os, PathsError, MIGRATED,
 };
 
 fn env(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<OsString> {
@@ -495,4 +495,58 @@ fn a_link_in_the_old_folder_is_an_error_and_writes_no_marker() {
     std::fs::remove_file(old.join("linked")).unwrap();
     migrate(&old, &new).unwrap();
     assert!(new.join(MIGRATED).exists());
+}
+
+/// A file that appears in the new folder between the check and the publish is kept.
+#[test]
+fn publishing_keeps_an_existing_destination_and_removes_the_temp() {
+    let d = tempfile::tempdir().unwrap();
+    let (tmp, dst) = (d.path().join(".a.tmp"), d.path().join("a"));
+    write(&tmp, "copy");
+    write(&dst, "theirs");
+    publish(&tmp, &dst).unwrap();
+    assert_eq!(std::fs::read_to_string(&dst).unwrap(), "theirs");
+    assert!(!tmp.exists());
+
+    std::fs::remove_file(&dst).unwrap();
+    write(&tmp, "copy");
+    publish(&tmp, &dst).unwrap();
+    assert_eq!(std::fs::read_to_string(&dst).unwrap(), "copy");
+    assert!(!tmp.exists());
+}
+
+/// The fallback where hard links fail never replaces either.
+#[test]
+fn the_move_fallback_keeps_an_existing_destination() {
+    let d = tempfile::tempdir().unwrap();
+    let (tmp, dst) = (d.path().join(".a.tmp"), d.path().join("a"));
+    write(&tmp, "copy");
+    write(&dst, "theirs");
+    move_new(&tmp, &dst).unwrap();
+    assert_eq!(std::fs::read_to_string(&dst).unwrap(), "theirs");
+
+    std::fs::remove_file(&dst).unwrap();
+    move_new(&tmp, &dst).unwrap();
+    assert_eq!(std::fs::read_to_string(&dst).unwrap(), "copy");
+}
+
+#[test]
+fn long_windows_paths_get_the_verbatim_prefix() {
+    let v = |s: &str| String::from_utf16(&verbatim_wide(&s.encode_utf16().collect::<Vec<_>>()));
+    let cases = [
+        (
+            r"C:\Users\Ana\Documents\kabl\a",
+            r"\\?\C:\Users\Ana\Documents\kabl\a",
+        ),
+        ("d:/Docs/kabl/a", r"\\?\d:\Docs\kabl\a"),
+        (r"\\server\share\kabl\a", r"\\?\UNC\server\share\kabl\a"),
+        (r"\\?\C:\already", r"\\?\C:\already"),
+        (r"\\.\pipe\x", r"\\.\pipe\x"),
+        (r"relative\a", r"relative\a"),
+        (r"C:relative", r"C:relative"),
+        ("", ""),
+    ];
+    for (input, want) in cases {
+        assert_eq!(v(input).unwrap(), format!("{want}\0"), "{input}");
+    }
 }
