@@ -7,22 +7,20 @@ Make kabl easy to start, learn, understand and reuse, and bring it to Windows (V
 - Up to 12-10: `git show origin/claude/state-1127d:docs/STATE.md` (state branch #285, never merged; superseded by this file).
 - 12-11 (cloud threads): #352 cloud profile, #353-#359, #361, #362, #365 face Public controls button, #366 cable dimming.
 
-- 12-12: #364 face IN/OUT cue merged (minor: "Out/L"/"In-L" keep cue, whitespace split). #369 Documents\kabl merged @037329e8 (minors -> claude/paths-harden). #367 cloud profile auto merged @8350ed82.
+- 12-12: #364 face IN/OUT cue merged (minor: "Out/L"/"In-L" keep cue, whitespace split). #369 Documents\kabl merged @286b74c1 (minors -> claude/paths-harden). #367 cloud profile auto merged @0bf4fc56.
 - #363 MSIX Documents edition merged @d9edd4a0 (review minor; open minors for a later docs slice: PATHS.md:46 "nothing in %APPDATA% is used" false, migration reads it; stage.sh:59/61 README Log button described twice). CI parse fix: PowerShell `"$log:"` needs `${log}`.
 - #370 paths hardening merged @8afc6bb2 (review minor; Windows clippy never run, CI windows builds+tests only).
+- #371 default face stays inside its card merged @f38a3928 (review minor: default face never drew cables to scrolled-out ports, unchanged).
 - Coordinator scratch: .claude/tmp/coord1212/ (briefs, ciwatch.sh <sha>..., this STATE draft). Agents: #368 builder a7cd401e, reviewer adb69e35 (#368), a73d9fa4 (#363).
 
 ## In flight
 - claude/cp1-polish: 5 CP1 face defects (brief .claude/tmp/coord1212/brief-cp1-polish.md), opus builder a2017ef9 dispatched 12-13.
-- #371 default face stays inside its card merged @f38a3928 (review minor: default face never drew cables to scrolled-out ports, unchanged).
 - #368 Gantry seven composites @3e79fce7 (master merged into ac2ce562, review minor there: jack labels touch at 54% zoom, gantry.rs:416). Authored faces, 4 rows, help texts; render_hash 6ade7cdf6a385fd1. WAITS FOR KOSTA's ok on captures .claude/tmp/b368/gantry-rack-3/ (vs gantry-rack/). CI running.
 
 ## Next (Kosta 12-12: resume in this order; several builders OK)
-1. (done: #369, #363, #370)
-3. Preset repack: commit 63163485 on claude/project-thread-lgm625 (Laundromat/Balcony/Corner Store rows pack left; overlaps #368 on piece.rs, MIGRATION.md: after #368). Open owner question: Corner Store lifts its y=620 items onto row 1's end.
-4. #360 Gantry video (draft, round 2 rough cut): continue to full length after #368 (grouped rack).
-5. CP1 face polish slice (after #371 merges, lib.rs overlap): open per triage 12-13 of #304: "SEQUENCED PART + SUB" title clipped (Corner Store, Balcony); Random "BI" selector overflows onto Amp Env card; Space "IN Feedback mod" collides with Out jack; Space "Pre-delay" under tooltip; Echo "M… %" pill over label; routing list generic names ("Clock Gate -> Seq Clock"). Fixed already: IN badge, No-artwork footer, CI5 slider, build.rs race, CodeMeta cap. WM_CLASS left per Kosta decision C. Empty block beside Drum Kit = preset positions (preset repack).
-6. Older queue: 8 piece presets on Gantry recipe (after Kosta accepts Gantry); CM2 migration (needs Kosta on CP1 captures). Mapping 3 already merged (fbf69fa8).
+1. Preset repack: commit 63163485 on claude/project-thread-lgm625 (Laundromat/Balcony/Corner Store rows pack left; overlaps #368 on piece.rs, MIGRATION.md: after #368). Open owner question: Corner Store lifts its y=620 items onto row 1's end.
+2. #360 Gantry video (draft, round 2 rough cut): continue to full length after #368 (grouped rack).
+3. Older queue: 8 piece presets on Gantry recipe (after Kosta accepts Gantry); CM2 migration (needs Kosta on CP1 captures). Mapping 3 already merged (fbf69fa8).
 
 ## Owner only (tags, releases, public)
 - Nothing public (tags, releases, Store submission, video upload) without Kosta's yes.
