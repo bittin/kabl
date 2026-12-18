@@ -98,6 +98,12 @@ CLI: `.kabl` file tools and a test render; it plays no audio, live play is `kabl
 the creator SDK (0BSD), a separate workspace. `vendor/nice-plug` is a vendored copy of the plugin
 framework (ISC), see `vendor/nice-plug/STRICT-PROFILE.md`.
 
+## Translations
+
+kabl is translated on [Hosted Weblate](https://hosted.weblate.org/projects/kabl/), which hosts
+libre projects for free. Anyone can help translate it there, no Git needed. How the catalogs
+work: [`docs/TRANSLATING.md`](docs/TRANSLATING.md).
+
 ## Documentation
 
 - [`docs/STATUS.md`](docs/STATUS.md): current state and what is next.
