@@ -282,6 +282,10 @@ impl Control {
             self.view.takeover.clear();
             self.view.button_rearm = true;
             self.view.learn = None;
+            // Neither the selection nor the keyboard's part is saved: a loaded document starts
+            // on the default part.
+            self.view.selected_module = None;
+            self.view.keys_part = None;
             return true;
         }
         let changed = self.patch != *self.editor.state();
@@ -471,6 +475,7 @@ fn open_code(
     scope
 }
 
+/// [`prepare_keyed`] for a document new to the view: the keyboard plays its default part.
 fn prepare(
     patch: &kabl_core::PatchState,
     rate: f32,
@@ -479,13 +484,20 @@ fn prepare(
     gain: f32,
     scope: &kabl_modules::code::CodeScope,
 ) -> Result<PreparedSession, String> {
+    prepare_keyed(patch, rate, handle, epoch, gain, scope, None)
+}
+
+/// Builds the session for `patch` with the keyboard on `keys` while that part may take it.
+fn prepare_keyed(
+    patch: &kabl_core::PatchState,
+    rate: f32,
+    handle: &Handle,
+    epoch: u64,
+    gain: f32,
+    scope: &kabl_modules::code::CodeScope,
+    keys: Option<kabl_core::ModuleId>,
+) -> Result<PreparedSession, String> {
     sound_state::validate_patch_in(patch, scope)?;
-    // The state keeps its Sound references; the engine plays their expansion.
-    let linker = kabl_ui::library::linker();
-    let playing = kabl_engine::sound_ref::expand(patch, &linker);
-    let mut engine = PatchEngine::new_scoped(handle, &playing, rate, VOICES, scope)
-        .map_err(|e| e.to_string())?;
-    engine.reset();
     let (tx, rx) = rtrb::RingBuffer::new(kabl_ui::control::QUEUE);
     let feedback = Arc::new(Feedback::default());
     let mut delivery = Delivery::new(
@@ -497,7 +509,12 @@ fn prepare(
         Some(patch),
     );
     delivery.scope = Some(scope.clone());
-    delivery.linker = linker;
+    // The state keeps its Sound references; the engine plays their expansion, which the
+    // delivery then holds as sent, so the first `deliver` does not compile it again.
+    let playing = delivery.adopt(patch, keys);
+    let mut engine = PatchEngine::new_scoped(handle, &playing, rate, VOICES, scope)
+        .map_err(|e| e.to_string())?;
+    engine.reset();
     let (cc_tx, cc_rx) = rtrb::RingBuffer::new(256);
     let (reports_tx, reports_rx) = rtrb::RingBuffer::new(256);
     // Room for two complete banks of changes.
@@ -741,6 +758,9 @@ impl Shared {
         c.view.button_rearm = true;
         c.view.learn = None;
         c.view.doc = None;
+        // Neither the selection nor the keyboard's part is saved: the default part plays.
+        c.view.selected_module = None;
+        c.view.keys_part = None;
         // The new session starts silent: the strip forgets what it held.
         notes::reset(&mut c.view, &self.ui_notes_reset);
         c.epoch = epoch;
@@ -1507,13 +1527,15 @@ impl Plugin for Instrument {
         let mut c = self.shared.control.lock().unwrap();
         let epoch = c.epoch;
         let gain = self.shared.native_value(0, false);
-        let Ok((mut session, delivery, cc, reports, banks)) = prepare(
+        let Ok((mut session, delivery, cc, reports, banks)) = prepare_keyed(
             &c.patch,
             config.sample_rate,
             &c.handle,
             epoch,
             gain,
             &c.scope,
+            // The same document: the keyboard stays on the part it played.
+            c.view.keys_part,
         ) else {
             return false;
         };

@@ -26,6 +26,7 @@
 //! silent; routes into its values are dropped so the rest of the patch compiles.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use kabl_core::sound_ref::{Linked, Linker, SOUND_KIND};
 use kabl_core::{CableId, CableState, ModuleId, ModuleState, Op, PatchState, PortRef};
@@ -54,24 +55,21 @@ pub fn namespaced(r: ModuleId, inner: u64) -> u64 {
 
 /// `doc` with every linked reference replaced by the Sound it names.
 pub fn expand(doc: &PatchState, linker: &Linker) -> PatchState {
+    expand_for(doc, linker, None)
+}
+
+/// [`expand`], with the keyboard given to one part: with `Some(k)`, every reference other than
+/// `k` whose note jacks are uncabled is expanded as if sequenced with nothing cabled in, so it
+/// drops its `midi.in` and stays gated off. `None` leaves every uncabled reference on the keys.
+pub fn expand_for(doc: &PatchState, linker: &Linker, keys: Option<ModuleId>) -> PatchState {
     let mut out = doc.clone();
-    let fits = doc
-        .modules
-        .keys()
-        .chain(doc.cables.keys())
-        .all(|&id| id < NAMESPACE);
+    let fits = fits(doc);
     for (&r, m) in &doc.modules {
         if m.kind != SOUND_KIND {
             continue;
         }
-        let linked = doc
-            .sounds
-            .get(&r)
-            .filter(|_| fits && r < MAX_REF_ID)
-            .and_then(|s| linker.link(&s.preset))
-            .filter(|l| l.supported);
-        match linked {
-            Some(l) => expand_one(&mut out, r, m, &l),
+        match linked(doc, linker, r, fits) {
+            Some(l) => expand_one(&mut out, r, m, &l, keys.is_some_and(|k| k != r)),
             None => {
                 let routes: Vec<CableId> = out
                     .cables
@@ -84,6 +82,28 @@ pub fn expand(doc: &PatchState, linker: &Linker) -> PatchState {
         }
     }
     out
+}
+
+/// Whether [`expand`] replaces reference `r` by its Sound (linked, supported, ids in range).
+pub fn expands(doc: &PatchState, linker: &Linker, r: ModuleId) -> bool {
+    doc.modules.get(&r).is_some_and(|m| m.kind == SOUND_KIND)
+        && linked(doc, linker, r, fits(doc)).is_some()
+}
+
+/// Every id in `doc` is below the namespace the expansion uses.
+fn fits(doc: &PatchState) -> bool {
+    doc.modules
+        .keys()
+        .chain(doc.cables.keys())
+        .all(|&id| id < NAMESPACE)
+}
+
+fn linked(doc: &PatchState, linker: &Linker, r: ModuleId, fits: bool) -> Option<Arc<Linked>> {
+    doc.sounds
+        .get(&r)
+        .filter(|_| fits && r < MAX_REF_ID)
+        .and_then(|s| linker.link(&s.preset))
+        .filter(|l| l.supported)
 }
 
 fn disconnect(p: &mut PatchState, ids: Vec<CableId>) {
@@ -150,7 +170,7 @@ fn exposed(l: &Linked, key: &str) -> Option<(ModuleId, String)> {
     }
 }
 
-fn expand_one(out: &mut PatchState, r: ModuleId, rm: &ModuleState, l: &Linked) {
+fn expand_one(out: &mut PatchState, r: ModuleId, rm: &ModuleState, l: &Linked, keyless: bool) {
     let ns = |inner: u64| namespaced(r, inner);
     let st = &l.state;
     let value = |k: &str| rm.params.get(k).copied();
@@ -169,7 +189,7 @@ fn expand_one(out: &mut PatchState, r: ModuleId, rm: &ModuleState, l: &Linked) {
         .map(|(&id, _)| id);
     let into_r = |c: &CableState, port: &str| c.to == jack(r, port);
     let cabled = |port: &str| out.cables.values().any(|c| into_r(c, port));
-    let sequenced = midi.is_some() && NOTE_JACKS.iter().any(|(j, _)| cabled(j));
+    let sequenced = midi.is_some() && (keyless || NOTE_JACKS.iter().any(|(j, _)| cabled(j)));
     let velocity_cabled = cabled("velocity");
     let routed = |p: &str| out.cables.values().any(|c| c.to == param(r, p));
 
