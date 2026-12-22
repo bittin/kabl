@@ -39,6 +39,7 @@ use crate::builtins::{
     Clock, ClockDiv, Delay, Out, Reverb, Seq, CLOCK_DIV_INFO, CLOCK_INFO, DELAY_INFO, OUT_INFO,
     REVERB_INFO, SEQ_INFO,
 };
+use crate::builtins::{Cowbell, Shaker, COWBELL_INFO, SHAKER_INFO};
 use crate::builtins::{
     EnvAdsr, FilterSvf, Gain, Lfo, MidiIn, Mixer, OscVa, RingMod, Vca, ENV_ADSR_INFO,
     FILTER_SVF_INFO, GAIN_INFO, LFO_INFO, MIDI_IN_INFO, MIXER_INFO, OSC_VA_INFO, RINGMOD_INFO,
@@ -104,6 +105,8 @@ pub const KNOWN_KINDS: &[&str] = &[
     "drum.clap",
     "drum.hat",
     "drum.tom",
+    "drum.shaker",
+    "drum.cowbell",
     "midi.note",
     "drum.grid",
     "split",
@@ -173,6 +176,8 @@ pub fn create_in(scope: &crate::code::CodeScope, kind: &str) -> Option<Box<dyn M
         "drum.clap" => Box::new(Clap::new()),
         "drum.hat" => Box::new(Hat::new()),
         "drum.tom" => Box::new(Tom::new()),
+        "drum.shaker" => Box::new(Shaker::new()),
+        "drum.cowbell" => Box::new(Cowbell::new()),
         "midi.note" => Box::new(MidiNote::new()),
         "drum.grid" => Box::new(DrumGrid::new()),
         "tempo" => Box::new(Tempo::default()),
@@ -239,6 +244,8 @@ static ALL_INFOS: &[&ModuleInfo] = &[
     &CLAP_INFO,
     &HAT_INFO,
     &TOM_INFO,
+    &SHAKER_INFO,
+    &COWBELL_INFO,
     &MIDI_NOTE_INFO,
     &DRUM_GRID_INFO,
     &SPLIT_INFO,
