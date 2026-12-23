@@ -41,6 +41,7 @@ pub mod i18n;
 pub mod inspect;
 pub mod keys;
 pub mod kit;
+mod kit_card;
 pub mod knob_maps;
 mod label_dim;
 pub mod lessons;
@@ -75,6 +76,7 @@ pub use editor::PatchEditor;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use egui::{pos2, vec2, Color32, CornerRadius, Id, Pos2, Rect, Sense, Stroke, Vec2 as EguiVec2};
+use kabl_core::sound_ref::{KIT_KIND, SLOT_KIND, SOUND_KIND};
 use kabl_core::{CableId, ModuleId, PatchState, PortRef, Vec2};
 use kabl_engine::patch_engine::Command;
 use kabl_modules::builtins::{seq, DelayLock, LfoSync, Transport};
@@ -306,6 +308,8 @@ pub struct UiState {
     edit_view: HashMap<ModuleId, usize>,
     /// Step page (8 steps each) the user picked per sequencer. View only, like `edit_bank`.
     pub edit_page: HashMap<ModuleId, usize>,
+    /// Drum kits whose rows show their velocity and accent jacks. View only, like `edit_bank`.
+    pub kit_levels: BTreeSet<ModuleId>,
     /// Sequencers whose page the user picked: the others follow the playing step's page.
     pub page_pinned: HashSet<ModuleId>,
     /// Bank launches and cancels for `main.rs` to send to the audio thread (runtime only).
@@ -635,6 +639,7 @@ impl Default for UiState {
             edit_bank: HashMap::new(),
             edit_view: HashMap::new(),
             edit_page: HashMap::new(),
+            kit_levels: BTreeSet::new(),
             page_pinned: HashSet::new(),
             launches: Vec::new(),
             morphs: Vec::new(),
@@ -813,6 +818,7 @@ impl UiState {
             self.moving = None;
             self.expanded.clear();
             self.expanded_composites.clear();
+            self.kit_levels.clear();
             self.fitted = false;
         }
         while self
@@ -1059,6 +1065,7 @@ impl UiState {
             moving: None,
             edit_banks: Some(&self.edit_view),
             edit_pages: Some(&self.edit_page),
+            kit_levels: Some(&self.kit_levels),
         }
     }
 
@@ -3683,14 +3690,20 @@ fn draw_module_shapes(
     | Decor::Operators(r)
     | Decor::Grid(r)
     | Decor::Part(r)
+    | Decor::Kit(r)
     | Decor::Cues(r) = m.decor
     {
         avoid.push(r);
     }
+    if m.info.kind == KIT_KIND {
+        avoid.extend(kit_card::title_line(m));
+    }
     let avoid: Vec<Rect> = avoid.into_iter().map(|r| xf.r(r)).collect();
     let ti = kit::face::family_ink(&st, m.info.kind, ink);
-    // A part goes by its Sound's name.
-    let name = if m.info.kind == kabl_core::sound_ref::SOUND_KIND {
+    // A part goes by its Sound's name, a slot by its hit's.
+    let named = m.info.kind == SOUND_KIND
+        || (m.info.kind == SLOT_KIND && editor.state().sounds.contains_key(&m.id));
+    let name = if named {
         names::rack_title(editor.state(), m.id)
     } else {
         m.info.name.to_string()
@@ -3816,6 +3829,7 @@ fn draw_module_shapes(
         drum_grid::draw(editor, ui_state, ui, painter, th, xf, m.id, r);
     }
     part_card::draw(editor, ui_state, ui, painter, th, xf, m);
+    kit_card::draw(editor, ui_state, ui, painter, th, xf, m);
     if let Decor::Banks(r) = m.decor {
         draw_banks(editor, ui_state, ui, painter, xf, "", m.id, r, now, drawn);
     }
@@ -3858,7 +3872,9 @@ fn draw_module_shapes(
             editor, ui_state, ui, painter, th, xf, m, c, look, plates, now, drawn,
         );
     }
-    draw_jacks(editor, ui_state, ui, painter, th, xf, m, on_art, drawn);
+    for m in std::iter::once(m).chain(&m.slots) {
+        draw_jacks(editor, ui_state, ui, painter, th, xf, m, on_art, drawn);
+    }
 
     if let Some(t) = m.toggle {
         let r = xf.r(t);
@@ -5004,6 +5020,7 @@ fn draw_decor(p: &egui::Painter, th: &Theme, xf: Xf, m: &Placed) {
         | Decor::Banks(_)
         | Decor::Grid(_)
         | Decor::Part(_)
+        | Decor::Kit(_)
         | Decor::Cues(_) => {}
     }
 }
@@ -5151,11 +5168,16 @@ fn jack_badge(
     dir: PortDirection,
 ) -> Option<String> {
     let state = editor.state();
+    let slot = state.modules.get(&id).is_some_and(|m| m.kind == SLOT_KIND);
     let name = |mid: ModuleId| {
         state
             .modules
             .get(&mid)
-            .map_or("?", |m| routing::short_name(&m.kind))
+            .map_or("?", |m| match routing::short_name(&m.kind) {
+                // A drum is mostly played by a clock, which has no short name.
+                "?" if slot => names::rack_name(&m.kind),
+                name => name,
+            })
     };
     let here = PortRef::Module {
         id,
@@ -5166,7 +5188,7 @@ fn jack_badge(
             let dests: Vec<ModuleId> = state
                 .cables
                 .iter()
-                .filter(|(_, c)| c.from == here)
+                .filter(|(_, c)| c.from == here && !kit_card::is_membership(state, c))
                 .filter_map(|(&id, _)| state.end_module(id))
                 .collect();
             match dests.as_slice() {
@@ -5205,6 +5227,7 @@ fn draw_jacks(
         .state()
         .cables
         .values()
+        .filter(|c| !kit_card::is_membership(editor.state(), c))
         .flat_map(|c| {
             let out = match &c.from {
                 PortRef::Module { id, port } if *id == m.id => {
@@ -5226,6 +5249,12 @@ fn draw_jacks(
         .into_iter()
         .map(|(d, p)| (d, p.to_string()))
         .collect();
+    // The heads of a kit's columns name the jacks of its rows.
+    let row = kit_card::is_row(m);
+    let owner = (m.info.kind == SLOT_KIND)
+        .then(|| names::hit_name(editor.state(), m.id))
+        .flatten()
+        .unwrap_or_else(|| m.info.name.to_string());
     for j in &m.jacks {
         let c = xf.p(j.c);
         let port = j.port;
@@ -5252,7 +5281,7 @@ fn draw_jacks(
         let label = named
             .clone()
             .unwrap_or_else(|| face_port_label(m.info.kind, port.name));
-        if let Some(font) = kit::face::face_font(&st, style::Role::Label, z) {
+        if let Some(font) = kit::face::face_font(&st, style::Role::Label, z).filter(|_| !row) {
             if let (Some(name), false) = (&named, j.label_right) {
                 let at = c - vec2(0.0, rack::jack_text_dy(z, font.size * 1.075));
                 let g = jack_label(painter, name, font, ink, (m.jack_room(j) - 4.0) * z);
@@ -5301,8 +5330,7 @@ fn draw_jacks(
                 egui::WidgetType::Button,
                 true,
                 format!(
-                    "{} {} {dir_key}, {n} cable{}",
-                    m.info.name,
+                    "{owner} {} {dir_key}, {n} cable{}",
                     label,
                     if n == 1 { "" } else { "s" }
                 ),
@@ -5333,14 +5361,25 @@ fn draw_jacks(
                 Stroke::new(3.0 * z, th.signal(port.port_type)),
             );
         }
+        let resp = match &badge {
+            // A row's badge can be cut short.
+            Some(b) if row => resp.on_hover_text(b),
+            _ => resp,
+        };
         if let Some(b) = badge {
+            let (b, size) = if row {
+                kit_card::badge(painter, &b, z)
+            } else {
+                (b, z)
+            };
             routing::defer_badge(
                 ui_state,
                 painter,
-                c + vec2(0.0, 23.0 * z),
+                // Under a row's jack there is only the gap to the next row's.
+                c + vec2(0.0, if row { 20.0 } else { 23.0 } * z),
                 &b,
                 th.signal(port.port_type),
-                z,
+                size,
             );
         }
         if resp.drag_started() {
@@ -5665,12 +5704,7 @@ fn draw_cables(
                 .flatten()
         })
         .filter(|p| ui_state.canvas.contains(*p));
-    let hover_module = pointer.and_then(|p| {
-        lay.mods
-            .iter()
-            .find(|m| xf.r(m.face).contains(p))
-            .map(|m| m.id)
-    });
+    let hover_module = pointer.and_then(|p| kit_card::under(lay, xf.inv(p)));
     let hot_port = pointer.and_then(|p| {
         drawn
             .ports
@@ -5716,6 +5750,9 @@ fn draw_cables(
     for (cable_id, c) in &cables {
         if only.is_some_and(|id| c.from.module_id() != Some(id) && c.to.module_id() != Some(id)) {
             continue;
+        }
+        if kit_card::is_membership(editor.state(), c) {
+            continue; // a row of the kit's card
         }
         if ui_state.unplug == Some(*cable_id) {
             continue; // in the hand, drawn to the pointer
@@ -5781,17 +5818,32 @@ fn draw_cables(
             pts,
         });
     }
-    // Stub cables keep only their two ends at rest: one jack width out of each jack.
+    // Stub cables keep only their two ends at rest: one jack width out of each jack, and the
+    // spot on the input end that takes the pointer.
     let stub_len = JACK_R * 3.0 * z;
-    let stubs: Vec<Option<(Vec<Pos2>, Vec<Pos2>)>> = runs
+    let in_row = |to: &PortRef| match to {
+        PortRef::Module { id, .. } => lay.get(*id).is_some_and(kit_card::is_row),
+        _ => false,
+    };
+    type Stub = (Vec<Pos2>, Vec<Pos2>, Pos2);
+    let stubs: Vec<Option<Stub>> = runs
         .iter()
-        .map(|r| r.stub.then(|| cable_look::stub_ends(&r.pts, stub_len)))
+        .map(|r| {
+            r.stub.then(|| {
+                let (a, mut b) = cable_look::stub_ends(&r.pts, stub_len);
+                let mut spot = b[b.len() / 2];
+                if in_row(&r.c.to) {
+                    b = kit_card::stub(b[0], z);
+                    // Its middle is still on the jack, which has clicks of its own.
+                    spot = b[b.len() - 1];
+                }
+                (a, b, spot)
+            })
+        })
         .collect();
+    let lit_modules = kit_card::Lit::new(lay, selected, hover_module.filter(|_| !pinned));
     // Whether a cable lights for a reason other than the pointer resting on it.
     let lit_of = |r: &Run| -> bool {
-        let touches =
-            |m: Option<ModuleId>| m.is_some() && (m == selected || (!pinned && m == hover_module));
-        let (from, to) = (r.c.from.module_id(), r.c.to.module_id());
         let inspected = matches!((&r.c.to, &ui_state.inspected),
             (PortRef::Param { id, param }, Some((iid, ip))) if id == iid && param == ip);
         let jack = |dir: PortDirection, p: &PortRef| match (p, &hot_port) {
@@ -5800,8 +5852,7 @@ fn draw_cables(
             }
             _ => false,
         };
-        touches(from)
-            || touches(to)
+        lit_modules.touches(r.c)
             || ui_state.selected_route == Some(r.id)
             || inspected
             || (!pinned
@@ -5818,13 +5869,12 @@ fn draw_cables(
             .zip(&lit_base)
             .map(|((r, s), &on)| match s {
                 // On a stub's own hit spot that stub wins, so hover and click agree.
-                Some((_, b))
-                    if Rect::from_center_size(b[b.len() / 2], EguiVec2::splat(12.0))
-                        .contains(p) =>
+                Some((_, _, spot))
+                    if Rect::from_center_size(*spot, EguiVec2::splat(12.0)).contains(p) =>
                 {
                     (r.id, -1.0)
                 }
-                Some((a, b)) => {
+                Some((a, b, _)) => {
                     let ends = cable_look::distance_to(a, p).min(cable_look::distance_to(b, p));
                     let full = if on || held == Some(r.id) {
                         cable_look::distance_to(&r.pts, p)
@@ -6012,7 +6062,7 @@ fn draw_cables(
         let stereo = !r.route && port_width(editor, &r.c.from) == 2;
         let bypass = r.route && r.c.params.get("bypass").is_some_and(|&b| b >= 0.5);
         let start = shape_idx(ui, layer);
-        if let (true, Some((a, b))) = (resting[i], &stubs[i]) {
+        if let (true, Some((a, b, _))) = (resting[i], &stubs[i]) {
             // A resting stub is bare: its two ends in the cable's colour, no tags.
             for end in [a, b] {
                 cable_look::paint(
@@ -6024,7 +6074,7 @@ fn draw_cables(
                 painter, &mut top, &st, &r.pts, col, w, alpha, casing, bypass, t, z, stereo,
             );
         }
-        if let (false, Some((a, b))) = (resting[i], &stubs[i]) {
+        if let (false, Some((a, b, _))) = (resting[i], &stubs[i]) {
             // A lit stub draws in full and names the cards at its ends.
             // The input end names the source card; the output end names the destination,
             // or how many stubs leave that jack.
@@ -6094,7 +6144,7 @@ fn draw_cables(
         // A stub keeps its hit spot on its input end whether it rests or draws in full, so the
         // click target stays where the pointer found it.
         let mid = match &stubs[i] {
-            Some((_, b)) => b[b.len() / 2],
+            Some((_, _, spot)) => *spot,
             None => r.pts[r.pts.len() / 2],
         };
         let len = kabl_cables::slot_value(&r.c.params, 0) as usize;
@@ -6144,8 +6194,15 @@ fn draw_cables(
         ui_state.record(format!("cable:{}", r.id), hit);
         let resp = ui.interact(hit, Id::new(("kabl-cable", r.id)), Sense::click());
         if resp.hovered() {
+            // Drawn in full, a kit row's cable does not pass its stub's hit spot.
+            let ring = if stubs[i].is_some() && !resting[i] {
+                let (_, b) = cable_look::stub_ends(&r.pts, stub_len);
+                b[b.len() / 2]
+            } else {
+                mid
+            };
             top.push(egui::Shape::circle_stroke(
-                mid,
+                ring,
                 7.0,
                 Stroke::new(1.5, th.sel),
             ));
