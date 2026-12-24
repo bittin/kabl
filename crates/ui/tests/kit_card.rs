@@ -1031,3 +1031,253 @@ fn two_slots_with_one_hit_are_numbered_in_lists() {
     assert_eq!(names[&1], "Kick (1)");
     assert_eq!(names[&2], "Kick (2)");
 }
+
+/// `piece(3)` with the kit's `out` at the output.
+fn played() -> PatchState {
+    let mut p = piece(3);
+    add(&mut p, OUT, "out", 1200.0);
+    connect(&mut p, jack(KIT, "out"), jack(OUT, "in"));
+    p
+}
+
+/// What is painted once the drawer has slid open: text outside it is not painted at all.
+fn drawer_texts(t: &mut H) -> Vec<String> {
+    for _ in 0..30 {
+        t.frame();
+    }
+    t.painted().into_iter().map(|t| t.0).collect()
+}
+
+/// What is painted with the explanation of module `id` open.
+fn explained(p: &PatchState, id: u64) -> Vec<String> {
+    let mut t = H::sized(p, vec2(1600.0, 1600.0), 1.0, true);
+    kabl_ui::explain::open(&mut t.ui, kabl_ui::explain::Subject::Module(id), None);
+    drawer_texts(&mut t)
+}
+
+#[test]
+fn the_cable_list_leaves_out_kit_membership() {
+    let mut p = played();
+    connect(&mut p, jack(2, "out"), jack(OUT, "in"));
+    let listed = |p: &PatchState| {
+        let mut t = H::new(p);
+        t.ui.drawer_open = true;
+        let texts = drawer_texts(&mut t);
+        let mut rows: Vec<String> =
+            t.ui.hits
+                .keys()
+                .filter(|k| k.starts_with("cable-row:"))
+                .cloned()
+                .collect();
+        rows.sort();
+        (rows, texts)
+    };
+    let (rows, texts) = listed(&p);
+    assert_eq!(rows, ["cable-row:4", "cable-row:5"]);
+    assert!(text_of(&texts, "CABLES 2"), "{texts:?}");
+    let (rows, texts) = listed(&piece(3));
+    assert!(rows.is_empty(), "{rows:?}");
+    assert!(
+        texts.iter().any(|t| t.starts_with("No cables yet")),
+        "{texts:?}"
+    );
+}
+
+#[test]
+fn a_kit_is_one_entry_in_the_composites_window() {
+    let mut p = played();
+    // A loose slot.
+    add(&mut p, 4, SLOT_KIND, 1600.0);
+    let mut t = H::new(&p);
+    t.ui.composites.panel = true;
+    t.frame();
+    t.frame();
+    assert!(t.has(&format!("composite:select:{KIT}")));
+    assert!(t.has("composite:select:4"));
+    for slot in 1..=3 {
+        assert!(!t.has(&format!("composite:select:{slot}")), "slot {slot}");
+    }
+}
+
+#[test]
+fn a_composite_takes_a_kit_with_its_slots() {
+    test_sounds();
+    let mut editor = PatchEditor::seed_from(&played());
+    let before = editor.state().clone();
+    let kit_only = || BTreeSet::from([KIT]);
+    let id =
+        kabl_ui::composites::encapsulate(&mut editor, kit_only(), BTreeSet::new(), "Kit").unwrap();
+    let c = &editor.state().composites[&id];
+    assert_eq!(c.members, BTreeSet::from([KIT, 1, 2, 3]));
+    let targets: Vec<&PortRef> = c.ports.values().map(|p| &p.target).collect();
+    assert_eq!(targets, [&jack(KIT, "out")]);
+    // Where the kit's card was, not where a slot's own card would be.
+    assert_eq!(c.pos, before.modules[&KIT].pos);
+    assert!(editor.undo());
+    assert_eq!(*editor.state(), before);
+
+    let mut p = played();
+    nest(&mut p, &[2]);
+    let mut editor = PatchEditor::seed_from(&p);
+    let refused = kabl_ui::composites::encapsulate(&mut editor, kit_only(), BTreeSet::new(), "Kit")
+        .unwrap_err();
+    assert!(refused.contains("owned leaf"), "{refused}");
+}
+
+#[test]
+fn explain_leaves_out_kit_membership() {
+    let kit = explained(&played(), KIT);
+    assert!(text_of(&kit, "Outputs"), "{kit:?}");
+    assert!(!text_of(&kit, "Inputs"), "{kit:?}");
+    assert!(!kit.iter().any(|t| t.starts_with("slots")), "{kit:?}");
+
+    let slot = explained(&played(), 2);
+    assert!(text_of(&slot, "kind “kit.slot”"), "{slot:?}");
+    assert!(!text_of(&slot, "Outputs"), "{slot:?}");
+
+    let mut p = played();
+    connect(&mut p, jack(2, "out"), jack(OUT, "in"));
+    let tapped = explained(&p, 2);
+    let outs: Vec<&String> = tapped.iter().filter(|t| t.starts_with("out →")).collect();
+    assert_eq!(outs.len(), 1, "{tapped:?}");
+    assert!(!outs[0].contains("Kit"), "{outs:?}");
+}
+
+#[test]
+fn an_uncabled_kit_is_not_an_open_gate() {
+    test_sounds();
+    let mut p = piece(3);
+    add(&mut p, 201, "vca", 800.0);
+    add(&mut p, 202, "env.adsr", 1000.0);
+    add(&mut p, OUT, "out", 1200.0);
+    connect(&mut p, jack(KIT, "out"), jack(201, "in"));
+    connect(&mut p, jack(202, "out"), jack(201, "cv"));
+    connect(&mut p, jack(201, "out"), jack(OUT, "in"));
+    let clocks = std::collections::HashMap::new();
+    let cx = kabl_ui::inspect::Context {
+        clock_running: &clocks,
+        output_level: Some(0.0),
+        tap: None,
+        midi_input: None,
+        sample_rate: 48000.0,
+        output: None,
+    };
+    for focus in [None, Some(KIT), Some(2)] {
+        let d = kabl_ui::inspect::diagnose(&p, focus, &cx);
+        let lines = d.facts.into_iter().chain(d.measured).chain(d.possible);
+        let open: Vec<String> = lines.filter(|l| l.contains("No cable into")).collect();
+        assert_eq!(open.len(), 1, "{focus:?}: {open:?}");
+        assert!(!open[0].contains("Kit"), "{open:?}");
+        assert!(!open[0].contains("Kick"), "{open:?}");
+        assert!(open[0].contains("gate"), "{open:?}");
+    }
+}
+
+#[test]
+fn a_silent_drum_is_an_open_gate() {
+    test_sounds();
+    const CLOCK: u64 = 300;
+    // Slot 1 is "Kick", slot 2 "Snare", both through a VCA to the output; 4 is in no kit.
+    let mut base = piece(2);
+    refer(&mut base, 2, "kick", "Snare");
+    add(&mut base, 4, SLOT_KIND, 600.0);
+    add(&mut base, 201, "vca", 800.0);
+    add(&mut base, OUT, "out", 1200.0);
+    add(&mut base, CLOCK, "clock", 1600.0);
+    connect(&mut base, jack(KIT, "out"), jack(201, "in"));
+    connect(&mut base, jack(201, "out"), jack(OUT, "in"));
+    let clocks = std::collections::HashMap::new();
+    let cx = kabl_ui::inspect::Context {
+        clock_running: &clocks,
+        output_level: Some(0.0),
+        tap: None,
+        midi_input: None,
+        sample_rate: 48000.0,
+        output: None,
+    };
+    let cases: [(&[(u64, &str)], &str); 7] = [
+        (&[], ""),
+        (&[(1, "gate")], "No cable into: Snare gate."),
+        (&[(1, "open")], "No cable into: Snare gate."),
+        (&[(KIT, "velocity")], "No cable into: Kit gate."),
+        (&[(KIT, "pitch")], "No cable into: Kit gate."),
+        (&[(KIT, "gate")], ""),
+        (&[(KIT, "gate"), (1, "gate")], ""),
+    ];
+    for (cabled, expected) in cases {
+        let mut p = base.clone();
+        for &(id, port) in cabled {
+            connect(&mut p, jack(CLOCK, "gate"), jack(id, port));
+        }
+        for focus in [None, Some(KIT), Some(2), Some(4)] {
+            let facts = kabl_ui::inspect::diagnose(&p, focus, &cx).facts;
+            let open = facts.iter().filter(|l| l.contains("gate."));
+            let open: Vec<&str> = open.map(String::as_str).collect();
+            // The loose slot is on no path to the kit.
+            let expected = if focus == Some(4) { "" } else { expected };
+            assert_eq!(open.concat(), expected, "{cabled:?} {focus:?}");
+        }
+    }
+}
+
+#[test]
+fn a_composite_nests_the_one_that_holds_the_slots() {
+    use kabl_ui::composites::encapsulate;
+    test_sounds();
+    // The inner composite holds some or all slots, one level down or two.
+    for (held, deep) in [
+        (vec![1], false),
+        (vec![1, 2, 3], false),
+        (vec![1, 2, 3], true),
+    ] {
+        let mut editor = PatchEditor::seed_from(&played());
+        let slots = held.iter().copied().collect();
+        let mut child = encapsulate(&mut editor, slots, BTreeSet::new(), "Drums").unwrap();
+        if deep {
+            let inner = BTreeSet::from([child]);
+            child = encapsulate(&mut editor, BTreeSet::new(), inner, "Around").unwrap();
+        }
+        let id = encapsulate(
+            &mut editor,
+            BTreeSet::from([KIT]),
+            BTreeSet::from([child]),
+            "Kit",
+        )
+        .unwrap();
+        let state = editor.state();
+        assert_eq!(state.composites[&child].parent, Some(id));
+        let all = kabl_core::composite::leaves(state, id);
+        assert_eq!(all, BTreeSet::from([KIT, 1, 2, 3]), "{held:?} {deep}");
+        let own = &state.composites[&id].members;
+        assert!(held.iter().all(|s| !own.contains(s)), "{own:?}");
+    }
+}
+
+#[test]
+fn a_slot_whose_kit_is_grouped_is_offered() {
+    let mut p = played();
+    nest(&mut p, &[KIT]);
+    let mut t = H::new(&p);
+    t.ui.composites.panel = true;
+    t.frame();
+    t.frame();
+    for slot in 1..=3 {
+        assert!(t.has(&format!("composite:select:{slot}")), "slot {slot}");
+    }
+}
+
+#[test]
+fn a_ticked_slot_put_into_a_kit_is_no_longer_ticked() {
+    let mut p = played();
+    add(&mut p, 4, SLOT_KIND, 1600.0);
+    let mut t = H::new(&p);
+    t.ui.composites.panel = true;
+    t.frame();
+    t.frame();
+    let tick = t.hit("composite:select:4").center();
+    t.click(tick, PointerButton::Primary);
+    assert_eq!(t.ui.composites.members, BTreeSet::from([4]));
+    t.editor.connect(jack(4, "out"), jack(KIT, "slots"));
+    t.frame();
+    assert!(t.ui.composites.members.is_empty());
+}
